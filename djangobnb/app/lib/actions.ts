@@ -3,8 +3,6 @@
 import { cookies } from 'next/headers';
 
 export async function handleRefresh() {
-    console.log('handleRefresh');
-
     const refreshToken = await getRefreshToken();
 
     if (!refreshToken) {
@@ -26,7 +24,6 @@ export async function handleRefresh() {
         });
 
         const json = await response.json();
-        console.log('Response - Refresh:', json);
 
         if (json.access) {
             try {
@@ -36,8 +33,8 @@ export async function handleRefresh() {
                     maxAge: 60 * 60, // 60 minutes
                     path: '/'
                 });
-            } catch (cookieError) {
-                console.log('Could not set session_access_token cookie during render:', cookieError);
+            } catch {
+                // Cookies cannot be modified during Server Component render
             }
 
             return json.access;
@@ -45,12 +42,12 @@ export async function handleRefresh() {
             await resetAuthCookies();
             return null;
         }
-    } catch (error) {
-        console.log('error', error);
+    } catch {
         await resetAuthCookies();
         return null;
     }
 }
+
 export async function handleLogin(userId: string, accessToken: string, refreshToken: string) {
     const cookieStore = await cookies();
 
@@ -78,18 +75,15 @@ export async function handleLogin(userId: string, accessToken: string, refreshTo
 
 export async function resetAuthCookies() {
     try {
-        let cookieStore = await cookies();
+        const cookieStore = await cookies();
 
         cookieStore.set('session_userid', '');
         cookieStore.set('session_access_token', '');
         cookieStore.set('session_refresh_token', '');
-    } catch (cookieError) {
-        console.log('Could not reset auth cookies during render:', cookieError);
+    } catch {
+        // Cookies cannot be modified during Server Component render
     }
 }
-
-//
-// Get data
 
 export async function getUserId() {
     const cookieStore = await cookies();
@@ -98,9 +92,9 @@ export async function getUserId() {
 }
 
 export async function getAccessToken() {
-    let cookieStore = await cookies();
+    const cookieStore = await cookies();
     let accessToken = cookieStore.get('session_access_token')?.value;
-    
+
     if (accessToken) {
         try {
             const parts = accessToken.split('.');
@@ -110,14 +104,12 @@ export async function getAccessToken() {
                 const now = Math.floor(Date.now() / 1000);
                 // If token expires in less than 10 seconds, force a refresh
                 if (exp && exp - now < 10) {
-                    console.log('Access token is expired or close to expiring, refreshing...');
                     accessToken = undefined;
                 }
             } else {
                 accessToken = undefined;
             }
-        } catch (e) {
-            console.error('Error decoding access token:', e);
+        } catch {
             accessToken = undefined;
         }
     }
@@ -129,7 +121,7 @@ export async function getAccessToken() {
 }
 
 export async function getRefreshToken() {
-    let cookieStore = await cookies();
-    let refreshToken = cookieStore.get('session_refresh_token')?.value;
+    const cookieStore = await cookies();
+    const refreshToken = cookieStore.get('session_refresh_token')?.value;
     return refreshToken;
 }

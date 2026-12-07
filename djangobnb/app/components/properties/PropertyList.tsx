@@ -1,7 +1,7 @@
 'use client';
 
 import { format } from 'date-fns';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import PropertyListItem from "./PropertyListItem";
 import apiService from '@/app/services/apiService';
@@ -14,6 +14,12 @@ export type PropertyType = {
     price_per_night: number;
     is_favorite: boolean;
     is_booked?: boolean;
+};
+
+interface PropertiesApiResponse {
+    data?: PropertyType[];
+    favourites?: string[];
+    favorites?: string[];
 }
 
 interface PropertyListProps {
@@ -41,101 +47,53 @@ const PropertyList: React.FC<PropertyListProps> = ({
     const hasUsedInitialData = useRef(false);
 
     const markFavorite = (id: string, is_favorite: boolean) => {
-        const tmpProperties = properties.map((property: PropertyType) => {
-            if (property.id == id) {
-                property.is_favorite = is_favorite
+        setProperties((prev) =>
+            prev.map((property) =>
+                property.id === id ? { ...property, is_favorite } : property
+            )
+        );
+    };
 
-                if (is_favorite) {
-                    console.log('added to list of favorited propreties')
-                } else {
-                    console.log('removed from list')
-                }
-            }
-
-            return property;
-        })
-
-        setProperties(tmpProperties);
-    }
-
-    const getProperties = async () => {
+    const buildUrl = useCallback(() => {
         let url = '/api/properties/';
 
         if (landlord_id) {
-            url += `?landlord_id=${landlord_id}`
+            url += `?landlord_id=${landlord_id}`;
         } else if (favorites) {
-            url += '?favorites=true'
+            url += '?favorites=true';
         } else {
             let urlQuery = '';
 
-            if (country) {
-                urlQuery += '&country=' + country
-            }
-
-            if (numGuests) {
-                urlQuery += '&numGuests=' + numGuests
-            }
-
-            if (numBedrooms) {
-                urlQuery += '&numBedrooms=' + numBedrooms
-            }
-
-            if (numBathrooms) {
-                urlQuery += '&numBathrooms=' + numBathrooms
-            }
-
-            if (category) {
-                urlQuery += '&category=' + category
-            }
-
-            if (checkinDate) {
-                urlQuery += '&checkin=' + format(checkinDate, 'yyyy-MM-dd')
-            }
-
-            if (checkoutDate) {
-                urlQuery += '&checkout=' + format(checkoutDate, 'yyyy-MM-dd')
-            }
+            if (country) urlQuery += '&country=' + encodeURIComponent(country);
+            if (numGuests) urlQuery += '&numGuests=' + numGuests;
+            if (numBedrooms) urlQuery += '&numBedrooms=' + numBedrooms;
+            if (numBathrooms) urlQuery += '&numBathrooms=' + numBathrooms;
+            if (category) urlQuery += '&category=' + encodeURIComponent(category);
+            if (checkinDate) urlQuery += '&checkin=' + format(checkinDate, 'yyyy-MM-dd');
+            if (checkoutDate) urlQuery += '&checkout=' + format(checkoutDate, 'yyyy-MM-dd');
 
             if (urlQuery.length) {
-                console.log('Query:', urlQuery);
-
-                urlQuery = '?' + urlQuery.substring(1);
-
-                url += urlQuery;
+                url += '?' + urlQuery.substring(1);
             }
         }
 
-        setIsLoading(true);
-        try {
-            const tmpProperties = await apiService.get(url)
-            const favoritesList = tmpProperties.favourites || tmpProperties.favorites || [];
+        return url;
+    }, [landlord_id, favorites, country, numGuests, numBedrooms, numBathrooms, category, checkinDate, checkoutDate]);
 
-            setProperties((tmpProperties.data || []).map((property: PropertyType) => {
-                if (favoritesList.includes(property.id)) {
-                    property.is_favorite = true
-                } else {
-                    property.is_favorite = false
-                }
-
-                return property
-            }));
-        } finally {
-            setIsLoading(false);
-        }
-    };
+    const paramsKey = params.toString();
 
     useEffect(() => {
         const hasFilters = Boolean(
             landlord_id ||
             favorites ||
             country ||
-            numGuests ||
+            (numGuests && numGuests > 1) ||
             numBathrooms ||
             numBedrooms ||
             checkinDate ||
             checkoutDate ||
             category ||
-            params.toString()
+            paramsKey
         );
 
         if (!hasUsedInitialData.current && initialProperties !== undefined && !hasFilters) {
@@ -143,8 +101,45 @@ const PropertyList: React.FC<PropertyListProps> = ({
             return;
         }
         hasUsedInitialData.current = true;
-        getProperties();
-    }, [category, searchModal.query, params]);
+
+        let active = true;
+        const url = buildUrl();
+
+        const fetchProperties = async () => {
+            setIsLoading(true);
+            try {
+                const tmpProperties = await apiService.get<PropertiesApiResponse>(url);
+                if (!active) return;
+                const favoritesList = tmpProperties.favourites || tmpProperties.favorites || [];
+
+                setProperties((tmpProperties.data || []).map((property) => ({
+                    ...property,
+                    is_favorite: favoritesList.includes(property.id),
+                })));
+            } finally {
+                if (active) setIsLoading(false);
+            }
+        };
+
+        fetchProperties();
+
+        return () => {
+            active = false;
+        };
+    }, [
+        buildUrl,
+        landlord_id,
+        favorites,
+        country,
+        numGuests,
+        numBathrooms,
+        numBedrooms,
+        checkinDate,
+        checkoutDate,
+        category,
+        paramsKey,
+        initialProperties,
+    ]);
 
     if (isLoading && properties.length === 0) {
         return (
@@ -162,18 +157,16 @@ const PropertyList: React.FC<PropertyListProps> = ({
 
     return (
         <>
-            {properties.map((property) => {
-                return (
-                    <PropertyListItem 
-                        key={property.id}
-                        property={property}
-                        markFavorite={(is_favorite: any) => markFavorite(property.id, is_favorite)}
-                        isLandlordView={!!landlord_id}
-                    />
-                )
-            })}
+            {properties.map((property) => (
+                <PropertyListItem
+                    key={property.id}
+                    property={property}
+                    markFavorite={(is_favorite: boolean) => markFavorite(property.id, is_favorite)}
+                    isLandlordView={!!landlord_id}
+                />
+            ))}
         </>
-    )
-}
+    );
+};
 
 export default PropertyList;

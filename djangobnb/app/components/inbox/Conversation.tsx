@@ -2,9 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { ConversationType } from "@/app/inbox/page";
-import Image from "next/image";
-import { formatImageUrl } from "@/app/services/apiService";
-
 import UserAvatar from "../UserAvatar";
 
 interface ConversationProps {
@@ -17,10 +14,10 @@ const Conversation: React.FC<ConversationProps> = ({
     userId
 }) => {
     const router = useRouter();
-    const otherUser = conversation.users.find((user) => user.id != userId)
+    const otherUser = conversation.users.find((user) => user.id !== userId);
 
     return (
-        <div 
+        <div
             onClick={() => router.push(`/inbox/${conversation.id}/`)}
             className="px-6 py-4 cursor-pointer border border-gray-300 rounded-xl flex items-center space-x-4 hover:shadow-md transition"
         >
@@ -37,7 +34,7 @@ const Conversation: React.FC<ConversationProps> = ({
                 </p>
             </div>
         </div>
-    )
-}
+    );
+};
 
 export default Conversation;

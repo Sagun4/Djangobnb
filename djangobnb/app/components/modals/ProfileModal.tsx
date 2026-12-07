@@ -1,17 +1,19 @@
 'use client';
 
-import Modal from "./Modal";
 import { useState, useEffect } from "react";
-import { useRouter } from 'next/navigation';
+import Modal from "./Modal";
 import useProfileModal from "@/app/hooks/useProfileModal";
 import CustomButton from "../forms/CustomButton";
-import apiService, { formatImageUrl } from "@/app/services/apiService";
-import Image from "next/image";
-
+import apiService from "@/app/services/apiService";
 import UserAvatar from "../UserAvatar";
 
+interface ProfileResponse {
+    id?: string;
+    name?: string;
+    avatar_url?: string | null;
+}
+
 const ProfileModal = () => {
-    const router = useRouter();
     const profileModal = useProfileModal();
     const [name, setName] = useState('');
     const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -20,20 +22,25 @@ const ProfileModal = () => {
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
+        if (!profileModal.isOpen) return;
+        let active = true;
+
         const fetchUserData = async () => {
-            if (profileModal.isOpen) {
-                try {
-                    const response = await apiService.get('/api/auth/me/');
-                    if (response) {
-                        setName(response.name || '');
-                        setAvatarUrl(response.avatar_url || null);
-                    }
-                } catch (e) {
-                    console.log('Error fetching user profile', e);
+            try {
+                const response = await apiService.get<ProfileResponse>('/api/auth/me/');
+                if (active && response) {
+                    setName(response.name || '');
+                    setAvatarUrl(response.avatar_url || null);
                 }
+            } catch {
+                // Ignore fetch failures when opening profile modal
             }
         };
+
         fetchUserData();
+        return () => {
+            active = false;
+        };
     }, [profileModal.isOpen]);
 
     const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -42,7 +49,6 @@ const ProfileModal = () => {
             setErrors([]);
 
             try {
-                // Client-side canvas-based resizing and compression to handle any image size and HEIC formats on mobile
                 const compressedBlob = await new Promise<Blob>((resolve, reject) => {
                     const reader = new FileReader();
                     reader.onload = (event) => {
@@ -97,9 +103,7 @@ const ProfileModal = () => {
 
                 setAvatarFile(compressedFile);
                 setAvatarUrl(URL.createObjectURL(compressedFile));
-            } catch (err) {
-                console.error("Image compression error:", err);
-                // Fallback to original file
+            } catch {
                 setAvatarFile(file);
                 setAvatarUrl(URL.createObjectURL(file));
             }
@@ -107,6 +111,7 @@ const ProfileModal = () => {
     };
 
     const submitProfile = async () => {
+        if (loading) return;
         setLoading(true);
         setErrors([]);
 
@@ -117,16 +122,15 @@ const ProfileModal = () => {
         }
 
         try {
-            const response = await apiService.post('/api/auth/me/', formData);
+            const response = await apiService.post<ProfileResponse>('/api/auth/me/', formData);
 
             if (response && response.id) {
                 profileModal.onClose();
-                // Hard reload to refresh user menu avatar across the site
                 window.location.reload();
             } else {
                 setErrors(['Failed to update profile. Please check the inputs.']);
             }
-        } catch (e) {
+        } catch {
             setErrors(['Connection error. Please try again.']);
         } finally {
             setLoading(false);
@@ -134,67 +138,60 @@ const ProfileModal = () => {
     };
 
     const content = (
-        <>
-            <form 
-                action={submitProfile}
-                className="space-y-4"
-            >
-                <div className="flex flex-col space-y-2">
-                    <label className="font-semibold text-gray-700">Display Name</label>
-                    <input 
-                        value={name} 
-                        onChange={(e) => setName(e.target.value)} 
-                        placeholder="Your display name" 
-                        type="text" 
-                        className="w-full h-13.5 px-4 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" 
-                        required
+        <form action={submitProfile} className="space-y-4">
+            <div className="flex flex-col space-y-2">
+                <label className="font-semibold text-gray-700">Display Name</label>
+                <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Your display name"
+                    type="text"
+                    className="w-full h-13.5 px-4 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                />
+            </div>
+
+            <div className="flex flex-col space-y-2">
+                <label className="font-semibold text-gray-700">Profile Picture</label>
+
+                <div className="flex items-center space-x-4">
+                    <UserAvatar
+                        avatarUrl={avatarUrl}
+                        name={name}
+                        sizeClass="w-20 h-20"
+                        textClass="text-3xl"
                     />
-                </div>
 
-                <div className="flex flex-col space-y-2">
-                    <label className="font-semibold text-gray-700">Profile Picture</label>
-                    
-                    <div className="flex items-center space-x-4">
-                        <UserAvatar
-                            avatarUrl={avatarUrl}
-                            name={name}
-                            sizeClass="w-20 h-20"
-                            textClass="text-3xl"
+                    <div className="py-2 px-4 bg-gray-600 text-white rounded-xl cursor-pointer hover:bg-gray-700 transition">
+                        <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleImageChange}
+                            className="hidden"
+                            id="avatar-input"
                         />
-
-                        <div className="py-2 px-4 bg-gray-600 text-white rounded-xl cursor-pointer hover:bg-gray-700 transition">
-                            <input
-                                type="file"
-                                accept="image/*"
-                                onChange={handleImageChange}
-                                className="hidden"
-                                id="avatar-input"
-                            />
-                            <label htmlFor="avatar-input" className="cursor-pointer text-sm font-semibold">
-                                Upload Photo
-                            </label>
-                        </div>
+                        <label htmlFor="avatar-input" className="cursor-pointer text-sm font-semibold">
+                            Upload Photo
+                        </label>
                     </div>
                 </div>
-            
-                {errors.map((error, index) => {
-                    return (
-                        <div 
-                            key={`error_${index}`}
-                            className="p-5 bg-airbnb text-white rounded-xl opacity-80"
-                        >
-                            {error}
-                        </div>
-                    )
-                })}
+            </div>
 
-                <CustomButton
-                    label={loading ? "Saving..." : "Save Changes"}
-                    onClick={submitProfile}
-                />
-            </form>
-        </>
-    )
+            {errors.map((error, index) => (
+                <div
+                    key={`error_${index}`}
+                    className="p-5 bg-airbnb text-white rounded-xl opacity-80"
+                >
+                    {error}
+                </div>
+            ))}
+
+            <CustomButton
+                label={loading ? "Saving..." : "Save Changes"}
+                onClick={submitProfile}
+            />
+        </form>
+    );
 
     return (
         <Modal
@@ -203,7 +200,7 @@ const ProfileModal = () => {
             label="Edit Profile"
             content={content}
         />
-    )
-}
+    );
+};
 
 export default ProfileModal;

@@ -1,17 +1,45 @@
 import Image from "next/image";
+import Link from "next/link";
 import apiService, { formatImageUrl } from "@/app/services/apiService";
 import ReservationSidebar from "@/app/components/properties/ReservationSidebar";
-import {getUserId} from "@/app/lib/actions";
-import Link from "next/dist/client/link";
+import { getUserId } from "@/app/lib/actions";
 import UserAvatar from "@/app/components/UserAvatar";
+
+interface PropertyDetail {
+    id: string;
+    title: string;
+    description: string;
+    price_per_night: number;
+    image_url: string | null;
+    bedrooms: number;
+    bathrooms: number;
+    guests: number;
+    landlord: {
+        id: string;
+        name: string;
+        avatar_url: string | null;
+    };
+}
+
+interface PropertyDetailResponse {
+    data?: PropertyDetail;
+}
 
 const PropertyDetailPage = async ({ params }: { params: Promise<{ id: string }> }) => {
     const resolvedParams = await params;
     const [response, userId] = await Promise.all([
-        apiService.get(`/api/properties/${resolvedParams.id}/`),
+        apiService.get<PropertyDetailResponse>(`/api/properties/${resolvedParams.id}/`),
         getUserId(),
     ]);
     const property = response.data;
+
+    if (!property) {
+        return (
+            <main className="max-w-[1500px] mx-auto px-6 py-12">
+                <p>Property not found.</p>
+            </main>
+        );
+    }
 
     return (
         <main className="max-w-[1500px] mx-auto px-6 pb-6">
@@ -43,7 +71,7 @@ const PropertyDetailPage = async ({ params }: { params: Promise<{ id: string }> 
                             textClass="text-base"
                         />
 
-                        <p><strong> {property.landlord.name}</strong> is your host</p>
+                        <p><strong>{property.landlord.name}</strong> is your host</p>
                     </Link>
 
                     <hr />
@@ -56,7 +84,7 @@ const PropertyDetailPage = async ({ params }: { params: Promise<{ id: string }> 
                 <ReservationSidebar property={property} userId={userId} />
             </div>
         </main>
-    )
-}
+    );
+};
 
 export default PropertyDetailPage;

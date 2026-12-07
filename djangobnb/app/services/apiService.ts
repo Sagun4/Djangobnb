@@ -1,4 +1,4 @@
-import {getAccessToken} from "@/app/lib/actions";
+import { getAccessToken } from "@/app/lib/actions";
 
 let cachedClientToken: string | null | undefined = undefined;
 let cachedClientTokenExpiry = 0;
@@ -94,58 +94,61 @@ export const formatImageUrl = (url: string | null | undefined, width = 800) => {
     return `${host}${url}`;
 };
 
+type ApiResponse = Record<string, unknown>;
+
 const apiService = {
-    get: async function (url: string) : Promise<any> {
-       const token = await getCachedAccessToken();
-       const headers: Record<string, string> = {
-           "Accept": "application/json",
-           "Content-Type": "application/json",
-       };
-       if (token) {
-           headers["Authorization"] = `Bearer ${token}`;
-       }
+    get: async function <T = ApiResponse>(url: string): Promise<T> {
+        const token = await getCachedAccessToken();
+        const headers: Record<string, string> = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        };
+        if (token) {
+            headers["Authorization"] = `Bearer ${token}`;
+        }
 
-       const response = await fetch(`${getApiHost()}${url}`, {
-           method: "GET",
-           headers,
-       });
+        const response = await fetch(`${getApiHost()}${url}`, {
+            method: "GET",
+            headers,
+        });
 
-       return response.json().catch(() => {
-           throw new Error('API returned invalid JSON');
-       });
+        return response.json().catch(() => {
+            throw new Error('API returned invalid JSON');
+        }) as Promise<T>;
     },
 
-    post: async function (url: string, data: any) : Promise<any> {
-       const token = await getCachedAccessToken();
-       const headers: Record<string, string> = {};
-       if (token) {
-           headers["Authorization"] = `Bearer ${token}`;
-       }
+    post: async function <T = ApiResponse>(url: string, data?: BodyInit | null): Promise<T> {
+        const token = await getCachedAccessToken();
+        const headers: Record<string, string> = {};
+        if (token) {
+            headers["Authorization"] = `Bearer ${token}`;
+        }
 
-       const response = await fetch(`${getApiHost()}${url}`, {
-           method: "POST",
-           body: data,
-           headers,
-       });
+        const response = await fetch(`${getApiHost()}${url}`, {
+            method: "POST",
+            body: data ?? undefined,
+            headers,
+        });
 
-       return response.json().catch(() => {
-           throw new Error('API returned invalid JSON');
-       });
+        return response.json().catch(() => {
+            throw new Error('API returned invalid JSON');
+        }) as Promise<T>;
     },
 
-    postWithoutToken: async function (url: string, data: any) : Promise<any> {
-       const response = await fetch(`${getApiHost()}${url}`, {
-           method: "POST",
-           body: data,
-           headers: {
-               "Accept": "application/json",
-               "Content-Type": "application/json",
-           },
-       });
+    postWithoutToken: async function <T = ApiResponse>(url: string, data: BodyInit): Promise<T> {
+        const response = await fetch(`${getApiHost()}${url}`, {
+            method: "POST",
+            body: data,
+            headers: {
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+            },
+        });
 
-       return response.json().catch(() => {
-           throw new Error('API returned invalid JSON');
-       });
+        return response.json().catch(() => {
+            throw new Error('API returned invalid JSON');
+        }) as Promise<T>;
     }
 };
+
 export default apiService;

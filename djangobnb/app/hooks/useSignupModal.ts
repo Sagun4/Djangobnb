@@ -1,5 +1,4 @@
-import {create} from "zustand";
-import useLoginModal from "./useLoginModal";
+import { create } from "zustand";
 
 interface SignupModalStore {
     isOpen: boolean;
@@ -9,8 +8,8 @@ interface SignupModalStore {
 
 const useSignupModal = create<SignupModalStore>((set) => ({
     isOpen: false,
-    onOpen: () => set({isOpen: true}),
-    onClose: () => set({isOpen: false})
-}))
+    onOpen: () => set({ isOpen: true }),
+    onClose: () => set({ isOpen: false })
+}));
 
 export default useSignupModal;

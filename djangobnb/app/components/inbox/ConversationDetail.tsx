@@ -1,13 +1,10 @@
 'use client';
 
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
+import useWebSocket from "react-use-websocket";
 import CustomButton from "../forms/CustomButton";
-import { ConversationType } from "@/app/inbox/page";
-import useWebSocket, {ReadyState} from "react-use-websocket";
+import { ConversationType, UserType } from "@/app/inbox/page";
 import { MessageType } from "@/app/inbox/[id]/page";
-import { UserType } from "@/app/inbox/page";
-import Image from "next/image";
-import { formatImageUrl } from "@/app/services/apiService";
 import UserAvatar from "../UserAvatar";
 
 interface ConversationDetailProps {
@@ -15,6 +12,14 @@ interface ConversationDetailProps {
     userId: string;
     conversation: ConversationType;
     messages: MessageType[];
+}
+
+interface IncomingWsMessage {
+    body?: string;
+    name?: string;
+    sent_by_id?: string;
+    sent_by_name?: string;
+    sent_by_avatar_url?: string | null;
 }
 
 const ConversationDetail: React.FC<ConversationDetailProps> = ({
@@ -25,74 +30,76 @@ const ConversationDetail: React.FC<ConversationDetailProps> = ({
 }) => {
     const messagesDiv = useRef<HTMLDivElement>(null);
     const [newMessage, setNewMessage] = useState('');
-    const myUser = conversation.users?.find((user) => user.id == userId)
-    const otherUser = conversation.users?.find((user) => user.id != userId)
+    const myUser = conversation.users?.find((user) => user.id === userId);
+    const otherUser = conversation.users?.find((user) => user.id !== userId);
     const [realtimeMessages, setRealtimeMessages] = useState<MessageType[]>([]);
 
-    const { sendJsonMessage, lastJsonMessage, readyState } = useWebSocket(`${(process.env.NEXT_PUBLIC_API_HOST || 'http://127.0.0.1:8000').replace(/^http/, 'ws')}/ws/${conversation.id}/?token=${token}`, {
-        share: false,
-        shouldReconnect: () => true,
-      },
-    )
+    const wsHost = (process.env.NEXT_PUBLIC_API_HOST || 'http://127.0.0.1:8000').replace(/^http/, 'ws');
 
-    useEffect(() => {
-        console.log("Connection state changed", readyState);
-    }, [readyState]);
+    const { sendJsonMessage } = useWebSocket(
+        `${wsHost}/ws/${conversation.id}/?token=${token}`,
+        {
+            share: false,
+            shouldReconnect: () => true,
+            onMessage: (event) => {
+                try {
+                    const parsed = JSON.parse(event.data) as IncomingWsMessage;
+                    if (!parsed || typeof parsed.body !== 'string') return;
 
-    useEffect(() => {
-        if (lastJsonMessage && typeof lastJsonMessage === 'object' && 'name' in lastJsonMessage && 'body' in lastJsonMessage) {
-            const sent_by_id = (lastJsonMessage as any).sent_by_id as string;
-            const sent_by_name = (lastJsonMessage as any).sent_by_name as string;
-            const sent_by_avatar_url = (lastJsonMessage as any).sent_by_avatar_url as string | null;
+                    const sentById = parsed.sent_by_id || '';
+                    const isMyMessage = sentById === userId;
+                    const sender: UserType = {
+                        id: sentById || (isMyMessage ? userId : (otherUser?.id || '')),
+                        name: parsed.sent_by_name || parsed.name || (isMyMessage ? (myUser?.name || '') : (otherUser?.name || '')),
+                        avatar_url: parsed.sent_by_avatar_url ?? (isMyMessage ? (myUser?.avatar_url || '') : (otherUser?.avatar_url || ''))
+                    };
 
-            const isMyMessage = sent_by_id === userId;
-            const sender: UserType = {
-                id: sent_by_id || (isMyMessage ? userId : (otherUser?.id || '')),
-                name: sent_by_name || (isMyMessage ? (myUser?.name || '') : (otherUser?.name || '')),
-                avatar_url: sent_by_avatar_url || (isMyMessage ? (myUser?.avatar_url || '') : (otherUser?.avatar_url || ''))
-            };
+                    const message: MessageType = {
+                        id: '',
+                        name: sender.name,
+                        body: parsed.body,
+                        sent_to: (isMyMessage ? otherUser : myUser) as UserType,
+                        created_by: sender,
+                        conversationId: conversation.id
+                    };
 
-            const message: MessageType = {
-                id: '',
-                name: sender.name,
-                body: lastJsonMessage.body as string,
-                sent_to: isMyMessage ? (otherUser as UserType) : (myUser as UserType),
-                created_by: sender,
-                conversationId: conversation.id
-            }
-
-            setRealtimeMessages((realtimeMessages) => [...realtimeMessages, message]);
+                    setRealtimeMessages((prev) => [...prev, message]);
+                } catch {
+                    // Ignore malformed WebSocket payloads
+                }
+            },
         }
-    }, [lastJsonMessage]);
+    );
+
+    const scrollToBottom = useCallback(() => {
+        if (messagesDiv.current) {
+            messagesDiv.current.scrollTop = messagesDiv.current.scrollHeight;
+        }
+    }, []);
 
     useEffect(() => {
         const timer = setTimeout(() => {
             scrollToBottom();
         }, 50);
         return () => clearTimeout(timer);
-    }, [messages, realtimeMessages]);
+    }, [messages, realtimeMessages, scrollToBottom]);
 
-    const sendMessage = async () => {
-        console.log('sendMessage'),
+    const sendMessage = () => {
+        const trimmed = newMessage.trim();
+        if (!trimmed || !otherUser?.id) return;
 
         sendJsonMessage({
             event: 'chat_message',
             data: {
-                body: newMessage,
+                body: trimmed,
                 name: myUser?.name,
-                sent_to_id: otherUser?.id,
+                sent_to_id: otherUser.id,
                 conversation_id: conversation.id
             }
         });
 
         setNewMessage('');
-    }
-
-    const scrollToBottom = () => {
-        if (messagesDiv.current) {
-            messagesDiv.current.scrollTop = messagesDiv.current.scrollHeight;
-        }
-    }
+    };
 
     const renderMessage = (message: MessageType, key: string) => {
         const isMyMessage = message.created_by.id === userId;
@@ -114,12 +121,12 @@ const ConversationDetail: React.FC<ConversationDetailProps> = ({
                     <p>{message.body}</p>
                 </div>
             </div>
-        )
-    }
+        );
+    };
 
     return (
         <>
-            <div 
+            <div
                 ref={messagesDiv}
                 className="h-[500px] overflow-y-auto pr-2 flex flex-col space-y-4"
             >
@@ -134,16 +141,22 @@ const ConversationDetail: React.FC<ConversationDetailProps> = ({
                     className="w-full p-2 bg-gray-200 rounded-xl"
                     value={newMessage}
                     onChange={(e) => setNewMessage(e.target.value)}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            sendMessage();
+                        }
+                    }}
                 />
 
-                <CustomButton 
-                    label='Send'
+                <CustomButton
+                    label="Send"
                     onClick={sendMessage}
                     className="w-25"
                 />
             </div>
         </>
-    )
-}
+    );
+};
 
 export default ConversationDetail;

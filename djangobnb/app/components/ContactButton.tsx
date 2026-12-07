@@ -9,6 +9,11 @@ interface ContactButtonProps {
     landlordId: string;
 }
 
+interface StartConversationResponse {
+    success?: boolean;
+    conversation_id?: string;
+}
+
 const ContactButton: React.FC<ContactButtonProps> = ({
     userId,
     landlordId
@@ -18,24 +23,24 @@ const ContactButton: React.FC<ContactButtonProps> = ({
 
     const startConversation = async () => {
         if (userId) {
-            const conversation = await apiService.get(`/api/chat/start/${landlordId}/`)
+            const conversation = await apiService.get<StartConversationResponse>(`/api/chat/start/${landlordId}/`);
 
             if (conversation.conversation_id) {
-                router.push(`/inbox/${conversation.conversation_id}/`)
+                router.push(`/inbox/${conversation.conversation_id}/`);
             }
         } else {
             loginModal.onOpen();
         }
-    }
+    };
 
     return (
-        <div 
+        <div
             onClick={startConversation}
             className="mt-6 py-4 px-6 cursor-pointer bg-airbnb text-white rounded-xl hover:bg-airbnb-dark transition"
         >
             Contact
         </div>
-    )
-}
+    );
+};
 
 export default ContactButton;

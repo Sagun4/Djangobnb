@@ -13,12 +13,6 @@ const nextConfig: NextConfig = {
         pathname: "/media/**",
       },
       {
-        protocol: "http",
-        hostname: "167.172.91.46",
-        port: "1337",
-        pathname: "/media/**",
-      },
-      {
         protocol: "https",
         hostname: "api.paudelsagun.com.np",
         pathname: "/media/**",

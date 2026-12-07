@@ -10,17 +10,8 @@ channels==4.3.2
 daphne==4.2.1
 requests==2.32.3
 channels-redis==4.2.1
-gunicorn==23.0.0
 python-dotenv==1.2.2
 whitenoise>=6.8.0
 dj-database-url>=2.3.0
 cloudinary>=1.41.0
 django-cloudinary-storage>=0.3.0
-
-
-
-
-
-
-
-

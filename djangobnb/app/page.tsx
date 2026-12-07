@@ -4,20 +4,26 @@ import PropertyList, { PropertyType } from "./components/properties/PropertyList
 import BookingSuccessBanner from "./components/BookingSuccessBanner";
 import apiService from "./services/apiService";
 
+interface PropertiesApiResponse {
+  data?: PropertyType[];
+  favourites?: string[];
+  favorites?: string[];
+}
+
 async function InitialPropertyList() {
   let initialProperties: PropertyType[] | undefined = undefined;
 
   try {
-    const tmpProperties = await apiService.get('/api/properties/');
+    const tmpProperties = await apiService.get<PropertiesApiResponse>('/api/properties/');
     if (tmpProperties && Array.isArray(tmpProperties.data)) {
       const favoritesList = tmpProperties.favourites || tmpProperties.favorites || [];
-      initialProperties = tmpProperties.data.map((property: PropertyType) => ({
+      initialProperties = tmpProperties.data.map((property) => ({
         ...property,
         is_favorite: favoritesList.includes(property.id),
       }));
     }
-  } catch (error) {
-    console.log('Failed to prefetch properties on server:', error);
+  } catch {
+    // Fallback to client-side fetch in PropertyList
   }
 
   return <PropertyList initialProperties={initialProperties} />;

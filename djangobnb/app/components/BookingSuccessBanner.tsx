@@ -1,28 +1,28 @@
 'use client';
-import { useState, useEffect } from 'react';
+
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 const BookingSuccessBanner = () => {
     const searchParams = useSearchParams();
     const router = useRouter();
-    const [isVisible, setIsVisible] = useState(false);
+    const [dismissed, setDismissed] = useState(false);
+
+    const hasSuccessParam = searchParams.get('booking_success') === 'true';
+    const isVisible = hasSuccessParam && !dismissed;
+
+    const dismiss = useCallback(() => {
+        setDismissed(true);
+        router.replace('/');
+    }, [router]);
 
     useEffect(() => {
-        if (searchParams.get('booking_success') === 'true') {
-            setIsVisible(true);
-            // Auto-dismiss after 5 seconds
-            const timer = setTimeout(() => {
-                dismiss();
-            }, 5000);
-            return () => clearTimeout(timer);
-        }
-    }, [searchParams]);
-
-    const dismiss = () => {
-        setIsVisible(false);
-        // Clean up the URL query parameters
-        router.replace('/');
-    };
+        if (!isVisible) return;
+        const timer = setTimeout(() => {
+            dismiss();
+        }, 5000);
+        return () => clearTimeout(timer);
+    }, [isVisible, dismiss]);
 
     if (!isVisible) return null;
 
@@ -34,8 +34,8 @@ const BookingSuccessBanner = () => {
                 </svg>
                 <span className="font-semibold">Your booking was successful!</span>
             </div>
-            <button 
-                onClick={dismiss} 
+            <button
+                onClick={dismiss}
                 className="hover:bg-emerald-600 p-1.5 rounded-lg transition-colors cursor-pointer"
                 aria-label="Dismiss message"
             >

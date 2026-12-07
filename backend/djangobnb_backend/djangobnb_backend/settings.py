@@ -32,14 +32,13 @@ DEBUG = os.environ.get('DEBUG', 'False' if os.environ.get('RENDER') else 'True')
 
 _raw_allowed_hosts = os.environ.get(
     'DJANGO_ALLOWED_HOSTS',
-    'localhost 127.0.0.1 [::1] 167.172.91.46 djangobnb-navy.vercel.app api.paudelsagun.com.np paudelsagun.com.np www.paudelsagun.com.np djangobnb-black.vercel.app djangobnb-airnest.vercel.app'
+    'localhost 127.0.0.1 [::1] djangobnb-navy.vercel.app api.paudelsagun.com.np paudelsagun.com.np www.paudelsagun.com.np djangobnb-black.vercel.app djangobnb-airnest.vercel.app'
 )
 ALLOWED_HOSTS = [h.strip() for h in _raw_allowed_hosts.replace(',', ' ').split() if h.strip()]
 
 _default_hosts = [
     '127.0.0.1',
     'localhost',
-    '167.172.91.46',
     'djangobnb-navy.vercel.app',
     'djangobnb-black.vercel.app',
     'djangobnb-airnest.vercel.app',
@@ -60,13 +59,11 @@ AUTH_USER_MODEL = 'useraccount.User'
 
 SITE_ID = 1
 
-WEBSITE_URL = os.environ.get('WEBSITE_URL') or os.environ.get('RENDER_EXTERNAL_URL')
-if not WEBSITE_URL:
-    if os.environ.get('SQL_HOST') == 'db':
-        WEBSITE_URL = 'http://167.172.91.46:1337'
-    else:
-        WEBSITE_URL = 'http://localhost:8000'
-WEBSITE_URL = WEBSITE_URL.rstrip('/')
+WEBSITE_URL = (
+    os.environ.get('WEBSITE_URL')
+    or os.environ.get('RENDER_EXTERNAL_URL')
+    or 'http://localhost:8000'
+).rstrip('/')
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
@@ -79,7 +76,7 @@ SIMPLE_JWT = {
 }
 
 ACCOUNT_LOGIN_METHODS = {'email'}
-ACCOUNT_SIGNUP_FIELDS = []
+ACCOUNT_SIGNUP_FIELDS = ['email*']
 ACCOUNT_EMAIL_VERIFICATION = 'none'
 ACCOUNT_USER_MODEL_USERNAME_FIELD = 'username'
 
@@ -98,8 +95,9 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 CORS_ALLOWED_ORIGINS = [
     "http://127.0.0.1:3000",
+    "http://localhost:3000",
     "http://127.0.0.1:8000",
-    "http://167.172.91.46:1337",
+    "http://localhost:8000",
     "https://djangobnb-navy.vercel.app",
     "https://djangobnb-black.vercel.app",
     "https://djangobnb-airnest.vercel.app",
@@ -107,34 +105,6 @@ CORS_ALLOWED_ORIGINS = [
     "https://www.paudelsagun.com.np",
     "https://api.paudelsagun.com.np",
 ]
-CORS_TRUSTED_ORIGINS = [
-    "http://127.0.0.1:3000",
-    "http://127.0.0.1:8000",
-    "http://167.172.91.46:1337",
-    "https://djangobnb-navy.vercel.app",
-    "https://djangobnb-black.vercel.app",
-    "https://djangobnb-airnest.vercel.app",
-    "https://paudelsagun.com.np",
-    "https://www.paudelsagun.com.np",
-    "https://api.paudelsagun.com.np",
-]
-
-CORS_ORIGIN_WHITELIST = [
-    "http://127.0.0.1:3000",
-    "http://127.0.0.1:8000",
-    "http://167.172.91.46:1337",
-    "https://djangobnb-navy.vercel.app",
-    "https://djangobnb-black.vercel.app",
-    "https://djangobnb-airnest.vercel.app",
-    "https://paudelsagun.com.np",
-    "https://www.paudelsagun.com.np",
-    "https://api.paudelsagun.com.np",
-]
-
-
-
-
-
 
 CSRF_TRUSTED_ORIGINS = [
     "http://127.0.0.1:3000",
