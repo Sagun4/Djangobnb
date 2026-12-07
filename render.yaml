@@ -2,6 +2,7 @@ services:
   - type: web
     name: djangobnb-backend
     runtime: python
+    region: singapore
     plan: free
     rootDir: backend/djangobnb_backend
     buildCommand: bash build.sh
