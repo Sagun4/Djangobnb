@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: djangobnb-backend
+    runtime: python
+    plan: free
+    rootDir: backend/djangobnb_backend
+    buildCommand: bash build.sh
+    startCommand: daphne -b 0.0.0.0 -p $PORT djangobnb_backend.asgi:application
+    healthCheckPath: /health/
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.x
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: JWT_SIGNING_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false

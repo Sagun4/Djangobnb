@@ -1,7 +1,7 @@
 import {getAccessToken} from "@/app/lib/actions";
 
 export const getApiHost = () => {
-    const host = process.env.NEXT_PUBLIC_API_HOST || 'http://167.172.91.46:1337';
+    const host = process.env.NEXT_PUBLIC_API_HOST || 'http://127.0.0.1:8000';
     if (typeof window === 'undefined') {
         return host;
     }
@@ -13,18 +13,17 @@ export const getApiHost = () => {
 
 export const formatImageUrl = (url: string | null | undefined) => {
     if (!url) return null;
-    if (url.startsWith('http')) {
+    if (url.startsWith('https://')) {
+        return url;
+    }
+    if (url.startsWith('http://')) {
         if (typeof window === 'undefined' || window.location.protocol === 'https:') {
-            return url.replace(/^https?:\/\/[^\/]+/, '');
+            return url.replace(/^http:\/\/[^\/]+/, '');
         }
         return url;
     }
-    if (typeof window === 'undefined') {
-        const host = process.env.NEXT_PUBLIC_API_HOST || 'http://167.172.91.46:1337';
-        return `${host}${url}`;
-    }
-    const host = process.env.NEXT_PUBLIC_API_HOST || 'http://167.172.91.46:1337';
-    if (host.startsWith('http://') && window.location.protocol === 'https:') {
+    const host = process.env.NEXT_PUBLIC_API_HOST || 'http://127.0.0.1:8000';
+    if (typeof window !== 'undefined' && host.startsWith('http://') && window.location.protocol === 'https:') {
         return url;
     }
     return `${host}${url}`;

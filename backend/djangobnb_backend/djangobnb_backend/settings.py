@@ -28,38 +28,45 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-local-dev-secret-key-1234567890')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get('DEBUG', 'True') in ['1', 'True', 'true']
+DEBUG = os.environ.get('DEBUG', 'False' if os.environ.get('RENDER') else 'True') in ['1', 'True', 'true']
 
-ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost 127.0.0.1 [::1] 167.172.91.46 djangobnb-navy.vercel.app api.paudelsagun.com.np paudelsagun.com.np www.paudelsagun.com.np djangobnb-black.vercel.app djangobnb-airnest.vercel.app').split(' ')
-if '127.0.0.1' not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append('127.0.0.1')
-if 'localhost' not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append('localhost')
-if '167.172.91.46' not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append('167.172.91.46')
-if 'djangobnb-navy.vercel.app' not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append('djangobnb-navy.vercel.app')
-if 'djangobnb-black.vercel.app' not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append('djangobnb-black.vercel.app')
-if 'djangobnb-airnest.vercel.app' not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append('djangobnb-airnest.vercel.app')
-if 'api.paudelsagun.com.np' not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append('api.paudelsagun.com.np')
-if 'paudelsagun.com.np' not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append('paudelsagun.com.np')
-if 'www.paudelsagun.com.np' not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append('www.paudelsagun.com.np')
+_raw_allowed_hosts = os.environ.get(
+    'DJANGO_ALLOWED_HOSTS',
+    'localhost 127.0.0.1 [::1] 167.172.91.46 djangobnb-navy.vercel.app api.paudelsagun.com.np paudelsagun.com.np www.paudelsagun.com.np djangobnb-black.vercel.app djangobnb-airnest.vercel.app'
+)
+ALLOWED_HOSTS = [h.strip() for h in _raw_allowed_hosts.replace(',', ' ').split() if h.strip()]
+
+_default_hosts = [
+    '127.0.0.1',
+    'localhost',
+    '167.172.91.46',
+    'djangobnb-navy.vercel.app',
+    'djangobnb-black.vercel.app',
+    'djangobnb-airnest.vercel.app',
+    'api.paudelsagun.com.np',
+    'paudelsagun.com.np',
+    'www.paudelsagun.com.np',
+    '.onrender.com',
+]
+render_external_hostname = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
+if render_external_hostname:
+    _default_hosts.append(render_external_hostname)
+
+for _host in _default_hosts:
+    if _host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_host)
 
 AUTH_USER_MODEL = 'useraccount.User'
 
 SITE_ID = 1
 
-WEBSITE_URL = os.environ.get('WEBSITE_URL')
+WEBSITE_URL = os.environ.get('WEBSITE_URL') or os.environ.get('RENDER_EXTERNAL_URL')
 if not WEBSITE_URL:
     if os.environ.get('SQL_HOST') == 'db':
         WEBSITE_URL = 'http://167.172.91.46:1337'
     else:
         WEBSITE_URL = 'http://localhost:8000'
+WEBSITE_URL = WEBSITE_URL.rstrip('/')
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
@@ -67,7 +74,7 @@ SIMPLE_JWT = {
     "ROTATE_REFRESH_TOKENS": False,
     "BLACKLIST_AFTER_ROTATION": False,
     "UPDATE_LAST_LOGIN": True,
-    "SIGNING_KEY": "acomplexkey",
+    "SIGNING_KEY": os.environ.get("JWT_SIGNING_KEY", "acomplexkey"),
     "ALGORITHM": "HS512",
 }
 
@@ -129,13 +136,38 @@ CORS_ORIGIN_WHITELIST = [
 
 
 
+CSRF_TRUSTED_ORIGINS = [
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:8000",
+    "http://localhost:3000",
+    "http://localhost:8000",
+    "https://*.onrender.com",
+    "https://djangobnb-navy.vercel.app",
+    "https://djangobnb-black.vercel.app",
+    "https://djangobnb-airnest.vercel.app",
+    "https://paudelsagun.com.np",
+    "https://www.paudelsagun.com.np",
+    "https://api.paudelsagun.com.np",
+]
+if os.environ.get('RENDER_EXTERNAL_URL'):
+    CSRF_TRUSTED_ORIGINS.append(os.environ.get('RENDER_EXTERNAL_URL').rstrip('/'))
+
 REST_AUTH = {
     "USE_JWT": True,
     "JWT_AUTH_HTTPONLY": False,
 }
 
 
-if os.environ.get('REDIS_HOST'):
+if os.environ.get('REDIS_URL'):
+    CHANNEL_LAYERS = {
+        'default': {
+            'BACKEND': 'channels_redis.core.RedisChannelLayer',
+            'CONFIG': {
+                "hosts": [os.environ.get('REDIS_URL')],
+            },
+        },
+    }
+elif os.environ.get('REDIS_HOST'):
     CHANNEL_LAYERS = {
         'default': {
             'BACKEND': 'channels_redis.core.RedisChannelLayer',
@@ -182,6 +214,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -215,7 +248,18 @@ ASGI_APPLICATION = 'djangobnb_backend.asgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
-if os.environ.get("SQL_ENGINE"):
+if os.environ.get("DATABASE_URL"):
+    import dj_database_url
+
+    DATABASES = {
+        'default': dj_database_url.config(
+            default=os.environ.get("DATABASE_URL"),
+            conn_max_age=600,
+            conn_health_checks=True,
+            ssl_require=True,
+        )
+    }
+elif os.environ.get("SQL_ENGINE"):
     DATABASES = {
         'default': {
             'ENGINE': os.environ.get("SQL_ENGINE"),
@@ -269,7 +313,43 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-MEDIA_URL = 'media/'
+MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+_use_cloudinary = bool(
+    os.environ.get('CLOUDINARY_URL')
+    or (
+        os.environ.get('CLOUDINARY_CLOUD_NAME')
+        and os.environ.get('CLOUDINARY_API_KEY')
+        and os.environ.get('CLOUDINARY_API_SECRET')
+    )
+)
+
+if _use_cloudinary:
+    INSTALLED_APPS.append('cloudinary')
+
+if (
+    os.environ.get('CLOUDINARY_CLOUD_NAME')
+    and os.environ.get('CLOUDINARY_API_KEY')
+    and os.environ.get('CLOUDINARY_API_SECRET')
+):
+    CLOUDINARY_STORAGE = {
+        'CLOUD_NAME': os.environ.get('CLOUDINARY_CLOUD_NAME'),
+        'API_KEY': os.environ.get('CLOUDINARY_API_KEY'),
+        'API_SECRET': os.environ.get('CLOUDINARY_API_SECRET'),
+    }
+
+STORAGES = {
+    "default": {
+        "BACKEND": (
+            "cloudinary_storage.storage.MediaCloudinaryStorage"
+            if _use_cloudinary
+            else "django.core.files.storage.FileSystemStorage"
+        ),
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
+    },
+}

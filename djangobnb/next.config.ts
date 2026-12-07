@@ -23,10 +23,20 @@ const nextConfig: NextConfig = {
         hostname: "api.paudelsagun.com.np",
         pathname: "/media/**",
       },
+      {
+        protocol: "https",
+        hostname: "**.onrender.com",
+        pathname: "/media/**",
+      },
+      {
+        protocol: "https",
+        hostname: "res.cloudinary.com",
+        pathname: "/**",
+      },
     ],
   },
   async rewrites() {
-    const backendHost = process.env.NEXT_PUBLIC_API_HOST || 'http://167.172.91.46:1337';
+    const backendHost = process.env.NEXT_PUBLIC_API_HOST || 'http://127.0.0.1:8000';
     return [
       {
         source: '/api/:path*/',
