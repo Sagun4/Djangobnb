@@ -15,8 +15,13 @@ const LoginModal = () => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [errors, setErrors] = useState<string[]>([]);
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     const submitLogin = async () => {
+        if (isSubmitting) return;
+        setIsSubmitting(true);
+        setErrors([]);
+
         const formData = {
             email: email,
             password: password
@@ -50,6 +55,8 @@ const LoginModal = () => {
             }
         } catch (e) {
             setErrors(['Connection error. Please try again.']);
+        } finally {
+            setIsSubmitting(false);
         }
     }
 
@@ -75,7 +82,7 @@ const LoginModal = () => {
                 })}
 
                 <CustomButton
-                    label="Submit"
+                    label={isSubmitting ? "Submitting..." : "Submit"}
                     onClick={submitLogin}
                 />
             </form>

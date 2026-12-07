@@ -6,6 +6,12 @@ class CustomRegisterSerializer(RegisterSerializer):
     username = serializers.CharField(required=False, allow_blank=True)
     name = serializers.CharField(required=False, allow_blank=True)
 
+    def validate_email(self, email):
+        email = super().validate_email(email)
+        if User.objects.filter(email__iexact=email).exists() or User.objects.filter(username__iexact=email).exists():
+            raise serializers.ValidationError("A user is already registered with this e-mail address.")
+        return email
+
     def get_cleaned_data(self):
         data = super().get_cleaned_data()
         email = self.validated_data.get("email", "")
