@@ -1,92 +1,119 @@
-# DjangoBnB 🏡✨
+# DjangoBnB (Airnest) 🏡✨
 
-DjangoBnB is a full-stack, premium Airbnb clone featuring real-time messaging, immediate booking notifications, property search filters, user profiles, and responsive date range pickers. 
+**Live Website:** [https://djangobnb-airnest.vercel.app/](https://djangobnb-airnest.vercel.app/)
 
-The application is built using a modern decoupled architecture: a **Next.js** frontend and a **Django** backend with **Django Channels (WebSockets)** and **Redis** for cross-process production messaging, all wrapped inside **Docker Compose** containers and reverse-proxied by **Nginx** with Let's Encrypt SSL.
+DjangoBnB is a full-stack Airbnb clone featuring property listings, availability & date-overlap search, reservations, favorites, user profile customization, real-time 1-on-1 chat, and live booking/message notifications.
+
+It uses a decoupled architecture deployed entirely on free-tier cloud infrastructure: a **Next.js (App Router)** frontend on **Vercel** and a **Django + Django Channels (Daphne ASGI)** backend on **Render**, backed by **Neon Serverless PostgreSQL** and **Cloudinary** for persistent, optimized image storage.
+
+> **Note:** The backend runs on Render's free tier, so the very first request after 15 minutes of inactivity may take ~30–50 seconds to cold-start.
+
+---
+
+## 🏗 Architecture
+
+```text
+Browser (User)
+   ├──► Vercel (Next.js 16 — Streaming SSR, UI, HTTP-only JWT Auth Cookies)
+   │       │  NEXT_PUBLIC_API_HOST
+   │       ▼
+   ├──► Render (Django 6 + Daphne ASGI — REST API, WebSockets, WhiteNoise, Admin)
+   │       ├──► Neon PostgreSQL (Serverless DB — Users, Properties, Bookings, Chat)
+   │       └──► Cloudinary (Persistent Media Storage — Property Photos & Avatars)
+   │
+   └──► Cloudinary CDN (Auto-optimized WebP/AVIF images via f_auto,q_auto)
+```
 
 ---
 
 ## 🛠 Tech Stack
 
-* **Frontend**: Next.js, TypeScript, Tailwind CSS (v4), Zustand (Modal & State Management), React Date Range.
-* **Backend**: Django, Django REST Framework, Django Channels (WebSockets).
-* **Databases**: PostgreSQL (Relational Data), Redis (WebSocket Channel Layer Broker).
-* **Production Deployment**: Docker Compose, Daphne (ASGI Server), Nginx (SSL Termination), Vercel (Frontend Hosting).
+* **Frontend**: Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS v4, Zustand, React Date Range, `react-use-websocket`.
+* **Backend**: Django 6, Django REST Framework, SimpleJWT, `dj-rest-auth`, `django-allauth`, Django Channels, Daphne (ASGI), WhiteNoise.
+* **Database**: Neon Serverless PostgreSQL (`dj-database-url`, `psycopg2-binary`) in production; SQLite for zero-config local development.
+* **Media Storage**: Cloudinary (`django-cloudinary-storage`) with automatic `f_auto,q_auto` resizing on the frontend.
+* **Hosting**: Vercel (Frontend) + Render Blueprint (`render.yaml`, Singapore region).
 
 ---
 
 ## 🚀 Key Features
 
-* **Interactive Search Bar & Modal**: Open specific search categories (Where, Check-in, Check-out, Guests) directly. Intermediate search triggers available on every step.
-* **Real-time Live Chat**: Built using Django Channels. Autoscrolls on message dispatch/receipt and checks user active paths.
-* **Landlord Real-Time Notifications**: Instant, full-width success banners appear to property owners whenever a guest books their listing.
-* **Booked Status Badges**: Emerald green "Booked" labels appear on landlord listings under `/myproperties` if they have active reservations.
-* **User Profile & Avatar Customization**: Edit display name and upload profile avatars with a dynamic live preview and size validation boundaries.
-* **Fluid Mobile Sizing**: Responsive calendar layouts that resize dynamically for mobile devices.
+* **Streaming SSR & Fast Navigation**: Server-rendered homepage property feed with skeleton loading states, in-memory client JWT caching, and deduplicated token lookups.
+* **Interactive Search & Filtering**: Filter listings by destination country, check-in/check-out date availability, guests, bedrooms, bathrooms, and categories.
+* **Property Listing & Reservations**: Multi-step property creation modal with image upload to Cloudinary, interactive date-range picker with disabled booked dates, and server-side overlap validation.
+* **Real-Time Live Chat & Notifications**: Encrypted `wss://` WebSockets powered by Django Channels & JWT query auth for instant 1-on-1 messaging, auto-scrolling chat history, and live toast notifications for new messages and bookings.
+* **Booked Status Badges & Favorites**: Landlords see "Booked" indicators on active listings under `/myproperties/`, and users can save favorites under `/myfavourites/`.
+* **User Profiles & Avatars**: Client-side canvas image compression with instant preview and persistent Cloudinary hosting.
 
 ---
 
 ## 📁 Repository Structure
 
-```
-├── backend/                       # Django REST API Backend
-│   ├── djangobnb_backend/         # Django core & application logic
-│   │   ├── chat/                  # WebSockets chat & notifications
-│   │   ├── properties/            # Property listings, reviews, bookings
-│   │   ├── useraccount/           # User authentication and profile APIs
-│   │   └── djangobnb_backend/     # Main configurations, URL routing, settings
-│   ├── nginx/                     # Production Nginx reverse-proxy configuration
-│   ├── docker-compose.prod.yml    # Production container definitions (Nginx, Web, Daphne, DB, Redis)
-│   ├── docker-compose.yml         # Development container definitions
-│   └── requirements.txt           # Python package dependencies
+```text
+├── render.yaml                            # Render Blueprint (Python Web Service + Daphne)
+├── backend/
+│   ├── docker-compose.yml                 # Optional local Docker dev setup (Django + Postgres)
+│   └── djangobnb_backend/
+│       ├── build.sh                       # Render build script (install, collectstatic, migrate)
+│       ├── requirements.txt               # Python dependencies
+│       ├── .env.example                   # Backend environment variable template
+│       ├── manage.py
+│       ├── djangobnb_backend/             # Settings, ASGI/WSGI, root URLs + /health/
+│       ├── useraccount/                   # Custom User model, JWT auth, profile & landlord APIs
+│       ├── properties/                    # Property listings, search, bookings, favorites
+│       └── chat/                          # Conversations, messages, WebSocket consumers & JWT auth
 │
-└── djangobnb/                     # Next.js Frontend App Router
+└── djangobnb/                             # Next.js Frontend (App Router)
     ├── app/
-    │   ├── components/            # Reusable UI modules (modals, navbar, items)
-    │   ├── inbox/                 # Chat rooms list & active message detail
-    │   ├── myfavourites/          # Saved properties list
-    │   ├── myproperties/          # User-owned properties & booking indicators
-    │   ├── myreservations/        # Guest reservation itineraries
-    │   ├── services/              # API communication layer (apiService)
-    │   └── globals.css            # CSS styling & datepicker overrides
-    ├── next.config.ts             # Trailing slash rewrites configuration
-    └── package.json               # Node packages and build scripts
+    │   ├── components/                    # Navbar, modals, property cards, inbox, forms
+    │   ├── hooks/                         # Zustand modal & search stores, country list
+    │   ├── inbox/                         # Conversations list & real-time chat room
+    │   ├── landlords/[id]/                # Public host profile & listings
+    │   ├── lib/actions.ts                 # Server Actions for HTTP-only JWT auth cookies
+    │   ├── myfavourites/                  # Saved properties
+    │   ├── myproperties/                  # Landlord listings with booking status
+    │   ├── myreservations/                # Guest reservation history
+    │   ├── properties/[id]/               # Property details & reservation sidebar
+    │   └── services/apiService.ts         # Typed API client, token cache & Cloudinary URL helper
+    ├── .env.example                       # Frontend environment variable template
+    ├── next.config.ts                     # Trailing slash, rewrites & image remote patterns
+    └── package.json
 ```
 
 ---
 
 ## 💻 Local Development Setup
 
+Requires **Python 3.12+** and **Node.js 20+**.
+
 ### 1. Backend Setup (Django)
 
-1. Navigate to the backend directory:
+1. Navigate to the Django project directory:
    ```bash
-   cd backend
+   cd backend/djangobnb_backend
    ```
 2. Create and activate a Python virtual environment:
    ```bash
    python -m venv env
-   # On Windows:
-   .\env\Scripts\activate
+   # On Windows (PowerShell):
+   .\env\Scripts\Activate.ps1
    # On macOS/Linux:
    source env/bin/activate
    ```
-3. Install the dependencies:
+3. Install dependencies:
    ```bash
    pip install -r requirements.txt
    ```
-4. Copy the environment template and configure:
+4. Copy the environment template (defaults to local SQLite and local `media/`):
    ```bash
-   cp djangobnb_backend/.env.example djangobnb_backend/.env
+   cp .env.example .env
    ```
-5. Apply database migrations:
+5. Run migrations and start the server:
    ```bash
    python manage.py migrate
-   ```
-6. Start the local server:
-   ```bash
    python manage.py runserver
    ```
+   The backend runs at `http://localhost:8000` (health check at `http://localhost:8000/health/`).
 
 ### 2. Frontend Setup (Next.js)
 
@@ -94,13 +121,17 @@ The application is built using a modern decoupled architecture: a **Next.js** fr
    ```bash
    cd djangobnb
    ```
-2. Install the node dependencies:
+2. Install dependencies:
    ```bash
    npm install
    ```
-3. Copy the environment template and configure:
+3. Copy the environment template:
    ```bash
    cp .env.example .env.local
+   ```
+   Ensure `.env.local` has:
+   ```env
+   NEXT_PUBLIC_API_HOST=http://localhost:8000
    ```
 4. Start the development server:
    ```bash
@@ -110,31 +141,31 @@ The application is built using a modern decoupled architecture: a **Next.js** fr
 
 ---
 
-## 🐳 Production Deployment (Docker Compose & Nginx)
+## ☁️ Production Deployment (Render + Neon + Cloudinary + Vercel)
 
-In production, the backend services run inside isolated Docker containers. Gunicorn handles REST HTTP queries, Daphne manages WebSockets, and Redis coordinates WebSocket communication between the HTTP backend processes and Daphne.
+### 1. Database (Neon)
+Create a free PostgreSQL project on [Neon](https://neon.tech) (Singapore region recommended to match Render) and copy the pooled `DATABASE_URL` connection string.
 
-### Deployment on your Droplet:
+### 2. Media Storage (Cloudinary)
+Create a free account on [Cloudinary](https://cloudinary.com) and copy your `Cloud Name`, `API Key`, and `API Secret`.
 
-1. **Pull the latest changes**:
-   ```bash
-   cd /webapps/Djangobnb
-   git pull origin main
+### 3. Backend (Render Blueprint)
+1. In the [Render Dashboard](https://dashboard.render.com), click **New → Blueprint** and connect this GitHub repository.
+2. Render automatically reads `render.yaml` (`rootDir: backend/djangobnb_backend`, build command `bash build.sh`, start command `daphne -b 0.0.0.0 -p $PORT djangobnb_backend.asgi:application`, health check `/health/`).
+3. Enter the required environment variables when prompted:
+   * `DATABASE_URL` — Neon PostgreSQL connection string
+   * `CLOUDINARY_CLOUD_NAME` — Cloudinary Cloud Name
+   * `CLOUDINARY_API_KEY` — Cloudinary API Key
+   * `CLOUDINARY_API_SECRET` — Cloudinary API Secret
+   *(Optional: set `REDIS_URL` if scaling beyond a single instance; otherwise Django Channels uses `InMemoryChannelLayer` automatically.)*
+
+### 4. Frontend (Vercel)
+1. Import the `djangobnb/` directory in [Vercel](https://vercel.com).
+2. Add the environment variable (as **Config**, not Secret):
+   ```env
+   NEXT_PUBLIC_API_HOST=https://<your-render-service>.onrender.com
    ```
+3. Set **Settings → Functions → Function Region** to **Singapore (`sin1`)** to minimize latency between Vercel, Render, and Neon, then deploy.
 
-2. **Recreate and build containers**:
-   ```bash
-   cd /webapps/Djangobnb/backend
-   docker compose -f docker-compose.prod.yml down
-   docker compose -f docker-compose.prod.yml up -d --build
-   ```
-
-3. **Check logs to verify all containers are healthy**:
-   ```bash
-   docker compose -f docker-compose.prod.yml logs -f
-   ```
-
-### Trailing Slash Routing & Redirection:
-The Next.js configuration is set to `trailingSlash: true`. To avoid routing redirections and Chromium-based crashes (`STATUS_ILLEGAL_INSTRUCTION`), always ensure:
-* API calls and client-side links end in a trailing slash (e.g. `/api/chat/` or `/inbox/`).
-* Standardized trailing-slash routing rewrite rules exist in `next.config.ts`.
+### Trailing Slash Routing
+`next.config.ts` enables `trailingSlash: true`. Keep client links and Django API endpoints terminated with a trailing slash (e.g. `/api/properties/`, `/inbox/`) to avoid extra redirect hops.
