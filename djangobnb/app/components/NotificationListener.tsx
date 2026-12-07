@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { getAccessToken } from "@/app/lib/actions";
+import { getCachedAccessToken } from "@/app/services/apiService";
 
 interface NotificationListenerProps {
     userId: string | null;
@@ -35,7 +35,7 @@ const NotificationListener: React.FC<NotificationListenerProps> = ({ userId }) =
 
         const connectNotificationWS = async () => {
             try {
-                const token = await getAccessToken();
+                const token = await getCachedAccessToken();
                 if (!token || !active) return;
 
                 const host = (process.env.NEXT_PUBLIC_API_HOST || 'http://127.0.0.1:8000').replace(/^http/, 'ws');

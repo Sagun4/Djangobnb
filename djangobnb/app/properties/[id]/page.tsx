@@ -7,17 +7,18 @@ import UserAvatar from "@/app/components/UserAvatar";
 
 const PropertyDetailPage = async ({ params }: { params: Promise<{ id: string }> }) => {
     const resolvedParams = await params;
-    const response = await apiService.get(`/api/properties/${resolvedParams.id}/`);
+    const [response, userId] = await Promise.all([
+        apiService.get(`/api/properties/${resolvedParams.id}/`),
+        getUserId(),
+    ]);
     const property = response.data;
-
-    const userId = await getUserId();
 
     return (
         <main className="max-w-[1500px] mx-auto px-6 pb-6">
             <div className="w-full h-[64vh] mb-4 overflow-hidden rounded-xl relative">
                 <Image
                     fill
-                    src={formatImageUrl(property.image_url) || '/beach1.jpg'}
+                    src={formatImageUrl(property.image_url, 1400) || '/beach1.jpg'}
                     unoptimized
                     className="object-cover w-full h-full"
                     alt={property.title || "Property image"}

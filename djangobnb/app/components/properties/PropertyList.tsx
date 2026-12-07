@@ -1,7 +1,7 @@
 'use client';
 
 import { format } from 'date-fns';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import PropertyListItem from "./PropertyListItem";
 import apiService from '@/app/services/apiService';
@@ -19,11 +19,13 @@ export type PropertyType = {
 interface PropertyListProps {
     landlord_id?: string | null;
     favorites?: boolean | null;
+    initialProperties?: PropertyType[];
 }
 
 const PropertyList: React.FC<PropertyListProps> = ({
     landlord_id,
-    favorites
+    favorites,
+    initialProperties,
 }) => {
     const params = useSearchParams();
     const searchModal = useSearchModal();
@@ -34,10 +36,9 @@ const PropertyList: React.FC<PropertyListProps> = ({
     const checkinDate = searchModal.query.checkIn;
     const checkoutDate = searchModal.query.checkOut;
     const category = searchModal.query.category;
-    const [properties, setProperties] = useState<PropertyType[]>([]);
-
-    console.log('searchQUery:', searchModal.query);
-    console.log('numBedrooms', numBedrooms)
+    const [properties, setProperties] = useState<PropertyType[]>(initialProperties ?? []);
+    const [isLoading, setIsLoading] = useState<boolean>(initialProperties === undefined);
+    const hasUsedInitialData = useRef(false);
 
     const markFavorite = (id: string, is_favorite: boolean) => {
         const tmpProperties = properties.map((property: PropertyType) => {
@@ -104,23 +105,60 @@ const PropertyList: React.FC<PropertyListProps> = ({
             }
         }
 
-        const tmpProperties = await apiService.get(url)
-        const favoritesList = tmpProperties.favourites || tmpProperties.favorites || [];
+        setIsLoading(true);
+        try {
+            const tmpProperties = await apiService.get(url)
+            const favoritesList = tmpProperties.favourites || tmpProperties.favorites || [];
 
-        setProperties(tmpProperties.data.map((property: PropertyType) => {
-            if (favoritesList.includes(property.id)) {
-                property.is_favorite = true
-            } else {
-                property.is_favorite = false
-            }
+            setProperties((tmpProperties.data || []).map((property: PropertyType) => {
+                if (favoritesList.includes(property.id)) {
+                    property.is_favorite = true
+                } else {
+                    property.is_favorite = false
+                }
 
-            return property
-        }));
+                return property
+            }));
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     useEffect(() => {
+        const hasFilters = Boolean(
+            landlord_id ||
+            favorites ||
+            country ||
+            numGuests ||
+            numBathrooms ||
+            numBedrooms ||
+            checkinDate ||
+            checkoutDate ||
+            category ||
+            params.toString()
+        );
+
+        if (!hasUsedInitialData.current && initialProperties !== undefined && !hasFilters) {
+            hasUsedInitialData.current = true;
+            return;
+        }
+        hasUsedInitialData.current = true;
         getProperties();
     }, [category, searchModal.query, params]);
+
+    if (isLoading && properties.length === 0) {
+        return (
+            <>
+                {Array.from({ length: 10 }).map((_, i) => (
+                    <div key={i} className="p-4 animate-pulse">
+                        <div className="aspect-square rounded-xl bg-gray-200" />
+                        <div className="mt-3 h-4 bg-gray-200 rounded w-3/4" />
+                        <div className="mt-2 h-3 bg-gray-200 rounded w-1/2" />
+                    </div>
+                ))}
+            </>
+        );
+    }
 
     return (
         <>

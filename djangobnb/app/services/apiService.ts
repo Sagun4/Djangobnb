@@ -1,5 +1,59 @@
 import {getAccessToken} from "@/app/lib/actions";
 
+let cachedClientToken: string | null | undefined = undefined;
+let cachedClientTokenExpiry = 0;
+let pendingTokenPromise: Promise<string | null> | null = null;
+
+function decodeTokenExpMs(token: string): number {
+    try {
+        const parts = token.split('.');
+        if (parts.length === 3) {
+            const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+            const payload = JSON.parse(atob(base64));
+            if (payload.exp) {
+                return payload.exp * 1000 - 30_000; // refresh 30s before expiry
+            }
+        }
+    } catch {
+        // fallback TTL below
+    }
+    return Date.now() + 5 * 60_000;
+}
+
+export const clearCachedAccessToken = () => {
+    cachedClientToken = undefined;
+    cachedClientTokenExpiry = 0;
+    pendingTokenPromise = null;
+};
+
+export const getCachedAccessToken = async (): Promise<string | null> => {
+    // Never share module-level cache across requests on the server
+    if (typeof window === 'undefined') {
+        return (await getAccessToken()) ?? null;
+    }
+
+    if (cachedClientToken !== undefined && Date.now() < cachedClientTokenExpiry) {
+        return cachedClientToken;
+    }
+
+    if (!pendingTokenPromise) {
+        pendingTokenPromise = getAccessToken()
+            .then((token) => {
+                const normalized = token || null;
+                cachedClientToken = normalized;
+                cachedClientTokenExpiry = normalized
+                    ? decodeTokenExpMs(normalized)
+                    : Date.now() + 60_000;
+                return normalized;
+            })
+            .finally(() => {
+                pendingTokenPromise = null;
+            });
+    }
+
+    return pendingTokenPromise;
+};
+
 export const getApiHost = () => {
     const host = process.env.NEXT_PUBLIC_API_HOST || 'http://127.0.0.1:8000';
     if (typeof window === 'undefined') {
@@ -11,10 +65,21 @@ export const getApiHost = () => {
     return host;
 };
 
-export const formatImageUrl = (url: string | null | undefined) => {
+const optimizeCloudinaryUrl = (url: string, width: number) => {
+    if (
+        url.includes('res.cloudinary.com') &&
+        url.includes('/image/upload/') &&
+        !url.includes('/image/upload/f_auto')
+    ) {
+        return url.replace('/image/upload/', `/image/upload/f_auto,q_auto,w_${width},c_limit/`);
+    }
+    return url;
+};
+
+export const formatImageUrl = (url: string | null | undefined, width = 800) => {
     if (!url) return null;
     if (url.startsWith('https://')) {
-        return url;
+        return optimizeCloudinaryUrl(url, width);
     }
     if (url.startsWith('http://')) {
         if (typeof window === 'undefined' || window.location.protocol === 'https:') {
@@ -31,90 +96,56 @@ export const formatImageUrl = (url: string | null | undefined) => {
 
 const apiService = {
     get: async function (url: string) : Promise<any> {
-       console.log('get',url);     
-       const token = await getAccessToken();
+       const token = await getCachedAccessToken();
+       const headers: Record<string, string> = {
+           "Accept": "application/json",
+           "Content-Type": "application/json",
+       };
+       if (token) {
+           headers["Authorization"] = `Bearer ${token}`;
+       }
 
-       return new Promise((resolve, reject) => {
-        fetch(`${getApiHost()}${url}`, {
-            method: "GET",
-            headers: {
-                "Accept": "application/json",
-                "Content-Type": "application/json",
-                "Authorization": `Bearer ${token}`
-            }
-        })
-        .then(response => {
-            return response.json().catch(() => {
-                throw new Error('API returned invalid JSON');
-            });
-        })
-        .then((json) => {
-            console.log('json', json);
-            resolve(json);
-        })
-        .catch((error) => {
-            console.log('Error fetching data:', error);
-            reject(error);
-        })
-            
-    })
-   
-},
- post: async function (url: string, data: any) : Promise<any> {
-    console.log('post',url, data);
-    const token = await getAccessToken();
+       const response = await fetch(`${getApiHost()}${url}`, {
+           method: "GET",
+           headers,
+       });
 
-     return new Promise((resolve, reject) => {
-        fetch(`${getApiHost()}${url}`, {
-            method: "POST",
-             body:data,
-             headers: {
-                "Authorization": `Bearer ${token}`
-            },
-        })
-        .then(response => {
-            return response.json().catch(() => {
-                throw new Error('API returned invalid JSON');
-            });
-        })
-        .then((json) => {
-            console.log('json', json);
-            resolve(json);
-        })
-        .catch((error) => {
-            console.log('Error fetching data:', error);
-            reject(error);
-        })
-        })
- },
+       return response.json().catch(() => {
+           throw new Error('API returned invalid JSON');
+       });
+    },
 
-  postWithoutToken: async function (url: string, data: any) : Promise<any> {
-    console.log('post',url, data);
+    post: async function (url: string, data: any) : Promise<any> {
+       const token = await getCachedAccessToken();
+       const headers: Record<string, string> = {};
+       if (token) {
+           headers["Authorization"] = `Bearer ${token}`;
+       }
 
-     return new Promise((resolve, reject) => {
-        fetch(`${getApiHost()}${url}`, {
-            method: "POST",
-             body:data,
-             headers: {
-                "Accept": "application/json",
-                "Content-Type": "application/json"
-               
-            },
-        })
-        .then(response => {
-            return response.json().catch(() => {
-                throw new Error('API returned invalid JSON');
-            });
-        })
-        .then((json) => {
-            console.log('json', json);
-            resolve(json);
-        })
-        .catch((error) => {
-            console.log('Error fetching data:', error);
-            reject(error);
-        })
-        })
-}
+       const response = await fetch(`${getApiHost()}${url}`, {
+           method: "POST",
+           body: data,
+           headers,
+       });
+
+       return response.json().catch(() => {
+           throw new Error('API returned invalid JSON');
+       });
+    },
+
+    postWithoutToken: async function (url: string, data: any) : Promise<any> {
+       const response = await fetch(`${getApiHost()}${url}`, {
+           method: "POST",
+           body: data,
+           headers: {
+               "Accept": "application/json",
+               "Content-Type": "application/json",
+           },
+       });
+
+       return response.json().catch(() => {
+           throw new Error('API returned invalid JSON');
+       });
+    }
 };
 export default apiService;
