@@ -25,6 +25,7 @@ interface GoogleAccountsId {
             shape?: "rectangular" | "pill" | "circle" | "square";
             logo_alignment?: "left" | "center";
             width?: number;
+            locale?: string;
         }
     ) => void;
 }
@@ -70,8 +71,9 @@ function loadGsiScript(): Promise<void> {
     }
     if (!gsiScriptPromise) {
         gsiScriptPromise = new Promise((resolve, reject) => {
+            const scriptUrl = "https://accounts.google.com/gsi/client?hl=en";
             const existing = document.querySelector<HTMLScriptElement>(
-                'script[src="https://accounts.google.com/gsi/client"]'
+                'script[src^="https://accounts.google.com/gsi/client"]'
             );
             if (existing) {
                 existing.addEventListener("load", () => resolve(), { once: true });
@@ -79,7 +81,7 @@ function loadGsiScript(): Promise<void> {
                 return;
             }
             const script = document.createElement("script");
-            script.src = "https://accounts.google.com/gsi/client";
+            script.src = scriptUrl;
             script.async = true;
             script.defer = true;
             script.onload = () => resolve();
@@ -225,6 +227,7 @@ const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
                     shape: "rectangular",
                     logo_alignment: "center",
                     width: measuredWidth,
+                    locale: "en",
                 });
                 setStatus("ready");
             } catch {

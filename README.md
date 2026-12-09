@@ -2,9 +2,9 @@
 
 **Live Website:** [https://djangobnb-airnest.vercel.app/](https://djangobnb-airnest.vercel.app/)
 
-DjangoBnB is a full-stack Airbnb clone featuring property listings, availability & date-overlap search, reservations, favorites, user profile customization, real-time 1-on-1 chat, and live booking/message notifications.
+Airnest (DjangoBnB) is a full-stack Airbnb clone featuring property listings, availability & date-overlap search, server-validated reservations with cancellation, favorites, host & admin property management, Google Sign-In/Sign-Up, user profile customization, real-time 1-on-1 chat, and live booking/message notifications.
 
-It uses a decoupled architecture deployed entirely on free-tier cloud infrastructure: a **Next.js (App Router)** frontend on **Vercel** and a **Django + Django Channels (Daphne ASGI)** backend on **Render**, backed by **Neon Serverless PostgreSQL** and **Cloudinary** for persistent, optimized image storage.
+It uses a decoupled architecture deployed on cloud infrastructure: a **Next.js 16 (App Router)** frontend on **Vercel** and a **Django 6 + Django Channels (Daphne ASGI)** backend on **Render**, backed by **Neon Serverless PostgreSQL** and **Cloudinary** for persistent, optimized media storage.
 
 > **Note:** The backend runs on Render's free tier, so the very first request after 15 minutes of inactivity may take ~30–50 seconds to cold-start.
 
@@ -14,7 +14,7 @@ It uses a decoupled architecture deployed entirely on free-tier cloud infrastruc
 
 ```text
 Browser (User)
-   ├──► Vercel (Next.js 16 — Streaming SSR, UI, HTTP-only JWT Auth Cookies)
+   ├──► Vercel (Next.js 16 — Streaming SSR, UI, HTTP-only JWT Auth Cookies, Google Sign-In)
    │       │  NEXT_PUBLIC_API_HOST
    │       ▼
    ├──► Render (Django 6 + Daphne ASGI — REST API, WebSockets, WhiteNoise, Admin)
@@ -28,8 +28,8 @@ Browser (User)
 
 ## 🛠 Tech Stack
 
-* **Frontend**: Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS v4, Zustand, React Date Range, `react-use-websocket`.
-* **Backend**: Django 6, Django REST Framework, SimpleJWT, `dj-rest-auth`, `django-allauth`, Django Channels, Daphne (ASGI), WhiteNoise.
+* **Frontend**: Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS v4, Zustand, React Date Range, `react-use-websocket`, Google Identity Services.
+* **Backend**: Django 6, Django REST Framework, SimpleJWT, `dj-rest-auth`, `django-allauth`, `google-auth`, Django Channels, Daphne (ASGI), WhiteNoise.
 * **Database**: Neon Serverless PostgreSQL (`dj-database-url`, `psycopg2-binary`) in production; SQLite for zero-config local development.
 * **Media Storage**: Cloudinary (`django-cloudinary-storage`) with automatic `f_auto,q_auto` resizing on the frontend.
 * **Hosting**: Vercel (Frontend) + Render Blueprint (`render.yaml`, Singapore region).
@@ -38,12 +38,13 @@ Browser (User)
 
 ## 🚀 Key Features
 
-* **Streaming SSR & Fast Navigation**: Server-rendered homepage property feed with skeleton loading states, in-memory client JWT caching, and deduplicated token lookups.
-* **Interactive Search & Filtering**: Filter listings by destination country, check-in/check-out date availability, guests, bedrooms, bathrooms, and categories.
-* **Property Listing & Reservations**: Multi-step property creation modal with image upload to Cloudinary, interactive date-range picker with disabled booked dates, and server-side overlap validation.
-* **Real-Time Live Chat & Notifications**: Encrypted `wss://` WebSockets powered by Django Channels & JWT query auth for instant 1-on-1 messaging, auto-scrolling chat history, and live toast notifications for new messages and bookings.
-* **Booked Status Badges & Favorites**: Landlords see "Booked" indicators on active listings under `/myproperties/`, and users can save favorites under `/myfavourites/`.
-* **User Profiles & Avatars**: Client-side canvas image compression with instant preview and persistent Cloudinary hosting.
+* **Authentication & Google OAuth**: Email/password authentication with HTTP-only JWT cookies plus **Continue with Google** (OIDC ID-token verification via `google-auth`) that seamlessly links existing accounts by verified email or creates new accounts with profile photos.
+* **Interactive Search & Filtering**: Dynamic navbar search pill displaying active destination, travel dates, and guest filters, paired with a sticky category strip, removable filter chips, and stepper controls.
+* **Property Management (Create, Edit & Remove)**: Multi-step listing wizard with per-step validation and Cloudinary photo uploads, live editing, and safe property deletion with confirmation dialogs that warn about active bookings.
+* **Host & Admin Dashboard (`/myproperties/`)**: Hosts can manage their listings, inspect incoming guest bookings, view total booking revenue, and message guests. Staff/superuser **Admins** can edit or remove any listing across the platform and manage all bookings.
+* **Atomic Reservations & Cancellations**: Interactive date-range picker with disabled occupied nights, transactional server-side overlap validation (`select_for_update`), server-computed pricing & fees, and self-service cancellation on `/myreservations/`.
+* **Real-Time Live Chat & Notifications**: Participant-authorized `wss://` WebSockets powered by Django Channels & JWT query auth, inbox previews with timestamps, and live toast notifications for new messages, bookings, and cancellations.
+* **Favorites & User Profiles**: Instant favorite toggling synced across cards and detail pages, plus client-side canvas avatar compression with live preview.
 
 ---
 
@@ -59,21 +60,21 @@ Browser (User)
 │       ├── .env.example                   # Backend environment variable template
 │       ├── manage.py
 │       ├── djangobnb_backend/             # Settings, ASGI/WSGI, root URLs + /health/
-│       ├── useraccount/                   # Custom User model, JWT auth, profile & landlord APIs
-│       ├── properties/                    # Property listings, search, bookings, favorites
-│       └── chat/                          # Conversations, messages, WebSocket consumers & JWT auth
+│       ├── useraccount/                   # Custom User model, JWT + Google OAuth, profile APIs & tests
+│       ├── properties/                    # Listings CRUD, search, atomic bookings, favorites & tests
+│       └── chat/                          # Conversations, messages, secured WebSocket consumers & tests
 │
 └── djangobnb/                             # Next.js Frontend (App Router)
     ├── app/
-    │   ├── components/                    # Navbar, modals, property cards, inbox, forms
-    │   ├── hooks/                         # Zustand modal & search stores, country list
+    │   ├── components/                    # Navbar, modals, property cards, host/trips dashboards, inbox, toasts
+    │   ├── hooks/                         # Zustand modal, toast, search stores & country list
     │   ├── inbox/                         # Conversations list & real-time chat room
     │   ├── landlords/[id]/                # Public host profile & listings
-    │   ├── lib/actions.ts                 # Server Actions for HTTP-only JWT auth cookies
+    │   ├── lib/                           # Server Actions for HTTP-only JWT cookies & shared categories
     │   ├── myfavourites/                  # Saved properties
-    │   ├── myproperties/                  # Landlord listings with booking status
-    │   ├── myreservations/                # Guest reservation history
-    │   ├── properties/[id]/               # Property details & reservation sidebar
+    │   ├── myproperties/                  # Host & Admin dashboard (listings + guest bookings)
+    │   ├── myreservations/                # Guest trips & cancellation
+    │   ├── properties/[id]/               # Property details, owner/admin actions & reservation sidebar
     │   └── services/apiService.ts         # Typed API client, token cache & Cloudinary URL helper
     ├── .env.example                       # Frontend environment variable template
     ├── next.config.ts                     # Trailing slash, rewrites & image remote patterns
@@ -113,7 +114,10 @@ Requires **Python 3.12+** and **Node.js 20+**.
    python manage.py migrate
    python manage.py runserver
    ```
-   The backend runs at `http://localhost:8000` (health check at `http://localhost:8000/health/`).
+   The backend runs at `http://localhost:8000` (health check at `http://localhost:8000/health/`). For WebSocket testing locally, start with Daphne:
+   ```bash
+   daphne -b 127.0.0.1 -p 8000 djangobnb_backend.asgi:application
+   ```
 
 ### 2. Frontend Setup (Next.js)
 
@@ -132,12 +136,32 @@ Requires **Python 3.12+** and **Node.js 20+**.
    Ensure `.env.local` has:
    ```env
    NEXT_PUBLIC_API_HOST=http://localhost:8000
+   # Optional: enable Google Sign-In locally
+   NEXT_PUBLIC_GOOGLE_CLIENT_ID=<your-google-client-id>.apps.googleusercontent.com
    ```
 4. Start the development server:
    ```bash
    npm run dev
    ```
 5. Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+---
+
+## 🧪 Testing & Verification
+
+### Backend Tests (Django + Channels WebSockets)
+```bash
+cd backend/djangobnb_backend
+python manage.py test properties chat useraccount -v 2
+```
+
+### Frontend Typecheck, Lint & Production Build
+```bash
+cd djangobnb
+npx tsc --noEmit
+npm run lint
+npm run build
+```
 
 ---
 
@@ -167,7 +191,7 @@ Create a free account on [Cloudinary](https://cloudinary.com) and copy your `Clo
    NEXT_PUBLIC_API_HOST=https://<your-render-service>.onrender.com
    NEXT_PUBLIC_GOOGLE_CLIENT_ID=<your-google-client-id>.apps.googleusercontent.com
    ```
-3. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), add `http://localhost:3000` and `https://djangobnb-airnest.vercel.app` under **Authorized JavaScript origins** for your OAuth 2.0 Web Client ID.
+3. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), add `http://localhost:3000` and `https://djangobnb-airnest.vercel.app` under **Authorized JavaScript origins** for your OAuth 2.0 Web Client ID and publish the OAuth consent screen under **Audience**.
 4. Set **Settings → Functions → Function Region** to **Singapore (`sin1`)** to minimize latency between Vercel, Render, and Neon, then deploy.
 
 ### Trailing Slash Routing
