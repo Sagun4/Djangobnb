@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { handleLogin } from "@/app/lib/actions";
-import apiService, { clearCachedAccessToken } from "@/app/services/apiService";
+import apiService, { clearCachedAccessToken, getApiHost } from "@/app/services/apiService";
 
 interface GoogleCredentialResponse {
     credential?: string;
@@ -46,6 +46,11 @@ interface GoogleAuthResponse {
     error?: string;
 }
 
+interface GoogleConfigResponse {
+    client_id?: string;
+    configured?: boolean;
+}
+
 interface GoogleAuthButtonProps {
     mode: "login" | "signup";
     onSuccess: () => void;
@@ -53,6 +58,8 @@ interface GoogleAuthButtonProps {
 }
 
 let gsiScriptPromise: Promise<void> | null = null;
+let cachedBackendClientId: string | null | undefined = undefined;
+let pendingConfigPromise: Promise<string | null> | null = null;
 
 function loadGsiScript(): Promise<void> {
     if (typeof window === "undefined") {
@@ -86,6 +93,37 @@ function loadGsiScript(): Promise<void> {
     return gsiScriptPromise;
 }
 
+async function resolveGoogleClientId(): Promise<string | null> {
+    const envClientId = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "").trim();
+    if (envClientId) {
+        return envClientId;
+    }
+
+    if (cachedBackendClientId !== undefined) {
+        return cachedBackendClientId;
+    }
+
+    if (!pendingConfigPromise) {
+        pendingConfigPromise = fetch(`${getApiHost()}/api/auth/google/`, {
+            method: "GET",
+            headers: { Accept: "application/json" },
+        })
+            .then(async (res) => {
+                if (!res.ok) return null;
+                const data = (await res.json()) as GoogleConfigResponse;
+                const id = (data.client_id || "").trim();
+                cachedBackendClientId = id || null;
+                return cachedBackendClientId;
+            })
+            .catch(() => null)
+            .finally(() => {
+                pendingConfigPromise = null;
+            });
+    }
+
+    return pendingConfigPromise;
+}
+
 const GoogleIcon = () => (
     <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
         <path
@@ -112,12 +150,12 @@ const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
     onSuccess,
     onError,
 }) => {
-    const clientId = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "").trim();
+    const containerRef = useRef<HTMLDivElement>(null);
     const buttonHostRef = useRef<HTMLDivElement>(null);
     const onSuccessRef = useRef(onSuccess);
     const onErrorRef = useRef(onError);
     const [isVerifying, setIsVerifying] = useState(false);
-    const [scriptReady, setScriptReady] = useState(false);
+    const [status, setStatus] = useState<"loading" | "ready" | "unconfigured">("loading");
 
     useEffect(() => {
         onSuccessRef.current = onSuccess;
@@ -125,11 +163,18 @@ const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
     }, [onSuccess, onError]);
 
     useEffect(() => {
-        if (!clientId) return;
         let active = true;
 
         const initGoogleButton = async () => {
             try {
+                const clientId = await resolveGoogleClientId();
+                if (!active) return;
+
+                if (!clientId) {
+                    setStatus("unconfigured");
+                    return;
+                }
+
                 await loadGsiScript();
                 if (!active || !window.google?.accounts?.id || !buttonHostRef.current) return;
 
@@ -170,7 +215,8 @@ const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
 
                 const host = buttonHostRef.current;
                 host.innerHTML = "";
-                const measuredWidth = Math.min(400, Math.max(240, host.offsetWidth || 360));
+                const availableWidth = containerRef.current?.offsetWidth || host.offsetWidth || 360;
+                const measuredWidth = Math.min(400, Math.max(220, availableWidth));
                 window.google.accounts.id.renderButton(host, {
                     type: "standard",
                     theme: "outline",
@@ -180,9 +226,10 @@ const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
                     logo_alignment: "center",
                     width: measuredWidth,
                 });
-                setScriptReady(true);
+                setStatus("ready");
             } catch {
                 if (active) {
+                    setStatus("unconfigured");
                     onErrorRef.current("Could not load Google Sign-In. Please check your connection.");
                 }
             }
@@ -193,15 +240,15 @@ const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
         return () => {
             active = false;
         };
-    }, [clientId, mode]);
+    }, [mode]);
 
-    if (!clientId) {
+    if (status === "unconfigured") {
         return (
             <button
                 type="button"
                 onClick={() =>
                     onError(
-                        "Google Sign-In needs NEXT_PUBLIC_GOOGLE_CLIENT_ID configured in your frontend environment and GOOGLE_CLIENT_ID on the backend."
+                        "Google Sign-In is not configured yet. Add GOOGLE_CLIENT_ID on Render (and optionally NEXT_PUBLIC_GOOGLE_CLIENT_ID on Vercel) and redeploy."
                     )
                 }
                 className="w-full h-11 px-4 rounded-xl border border-neutral-300 bg-white hover:bg-neutral-50 text-neutral-800 text-sm font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer"
@@ -213,14 +260,14 @@ const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
     }
 
     return (
-        <div className="relative w-full">
+        <div ref={containerRef} className="relative w-full">
             <div
                 ref={buttonHostRef}
                 className={`w-full flex justify-center min-h-[44px] ${
                     isVerifying ? "opacity-50 pointer-events-none" : ""
-                }`}
+                } ${status !== "ready" ? "hidden" : ""}`}
             />
-            {!scriptReady && !isVerifying && (
+            {status === "loading" && !isVerifying && (
                 <div className="w-full h-11 rounded-xl border border-neutral-200 bg-neutral-50 animate-pulse flex items-center justify-center text-xs text-neutral-400">
                     Loading Google Sign-In...
                 </div>

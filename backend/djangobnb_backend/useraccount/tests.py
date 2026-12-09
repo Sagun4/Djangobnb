@@ -42,11 +42,21 @@ class UserAccountAPITests(TestCase):
 
     @override_settings(GOOGLE_CLIENT_ID='')
     def test_google_auth_unconfigured_returns_503(self):
+        cfg = self.client.get('/api/auth/google/')
+        self.assertEqual(cfg.status_code, 200)
+        self.assertFalse(cfg.json()['configured'])
+        self.assertEqual(cfg.json()['client_id'], '')
+
         res = self.client.post('/api/auth/google/', {'credential': 'fake'}, format='json')
         self.assertEqual(res.status_code, 503)
 
     @override_settings(GOOGLE_CLIENT_ID='test-client-id.apps.googleusercontent.com')
     def test_google_auth_missing_and_invalid_token(self):
+        cfg = self.client.get('/api/auth/google/')
+        self.assertEqual(cfg.status_code, 200)
+        self.assertTrue(cfg.json()['configured'])
+        self.assertEqual(cfg.json()['client_id'], 'test-client-id.apps.googleusercontent.com')
+
         res = self.client.post('/api/auth/google/', {}, format='json')
         self.assertEqual(res.status_code, 400)
 

@@ -39,11 +39,18 @@ def _attach_google_avatar(user, picture_url):
         logger.debug('Skipping Google avatar download for user %s: %s', user.id, exc)
 
 
-@api_view(['POST'])
+@api_view(['GET', 'POST'])
 @authentication_classes([])
 @permission_classes([])
 def google_auth(request):
     client_id = getattr(settings, 'GOOGLE_CLIENT_ID', '').strip()
+
+    if request.method == 'GET':
+        return JsonResponse({
+            'client_id': client_id,
+            'configured': bool(client_id),
+        })
+
     if not client_id:
         return JsonResponse(
             {'error': 'Google Sign-In is not configured on the server.'},
