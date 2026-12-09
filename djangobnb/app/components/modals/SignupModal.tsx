@@ -5,6 +5,7 @@ import Modal from "./Modal";
 import useSignupModal from "@/app/hooks/useSignupModal";
 import useLoginModal from "@/app/hooks/useLoginModal";
 import CustomButton from "../forms/CustomButton";
+import GoogleAuthButton from "../GoogleAuthButton";
 import apiService, { clearCachedAccessToken } from "@/app/services/apiService";
 import { handleLogin } from "@/app/lib/actions";
 
@@ -177,6 +178,20 @@ const SignupModal = () => {
                     label={isSubmitting ? "Creating account..." : "Sign up"}
                 />
             </div>
+
+            <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-neutral-200" />
+                <span className="shrink mx-3 text-xs font-medium uppercase tracking-wider text-neutral-400">
+                    or
+                </span>
+                <div className="flex-grow border-t border-neutral-200" />
+            </div>
+
+            <GoogleAuthButton
+                mode="signup"
+                onSuccess={handleClose}
+                onError={(msg) => setErrors([msg])}
+            />
 
             <p className="text-center text-sm text-neutral-500 pt-2">
                 Already have an account?{" "}

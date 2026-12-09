@@ -5,6 +5,7 @@ import Modal from "./Modal";
 import useLoginModal from "@/app/hooks/useLoginModal";
 import useSignupModal from "@/app/hooks/useSignupModal";
 import CustomButton from "../forms/CustomButton";
+import GoogleAuthButton from "../GoogleAuthButton";
 import { handleLogin } from "@/app/lib/actions";
 import apiService, { clearCachedAccessToken } from "@/app/services/apiService";
 
@@ -135,6 +136,20 @@ const LoginModal = () => {
                     label={isSubmitting ? "Logging in..." : "Log in"}
                 />
             </div>
+
+            <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-neutral-200" />
+                <span className="shrink mx-3 text-xs font-medium uppercase tracking-wider text-neutral-400">
+                    or
+                </span>
+                <div className="flex-grow border-t border-neutral-200" />
+            </div>
+
+            <GoogleAuthButton
+                mode="login"
+                onSuccess={handleClose}
+                onError={(msg) => setErrors([msg])}
+            />
 
             <p className="text-center text-sm text-neutral-500 pt-2">
                 New to Airnest?{" "}

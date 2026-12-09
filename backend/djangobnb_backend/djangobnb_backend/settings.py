@@ -140,6 +140,8 @@ REST_AUTH = {
     "JWT_AUTH_HTTPONLY": False,
 }
 
+GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '').strip()
+
 
 if os.environ.get('REDIS_URL'):
     CHANNEL_LAYERS = {

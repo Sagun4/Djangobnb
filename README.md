@@ -157,15 +157,18 @@ Create a free account on [Cloudinary](https://cloudinary.com) and copy your `Clo
    * `CLOUDINARY_CLOUD_NAME` — Cloudinary Cloud Name
    * `CLOUDINARY_API_KEY` — Cloudinary API Key
    * `CLOUDINARY_API_SECRET` — Cloudinary API Secret
+   * `GOOGLE_CLIENT_ID` — Google OAuth 2.0 Web Client ID (for Google Sign-In / Sign-Up)
    *(Optional: set `REDIS_URL` if scaling beyond a single instance; otherwise Django Channels uses `InMemoryChannelLayer` automatically.)*
 
 ### 4. Frontend (Vercel)
 1. Import the `djangobnb/` directory in [Vercel](https://vercel.com).
-2. Add the environment variable (as **Config**, not Secret):
+2. Add the environment variables (as **Config**, not Secret):
    ```env
    NEXT_PUBLIC_API_HOST=https://<your-render-service>.onrender.com
+   NEXT_PUBLIC_GOOGLE_CLIENT_ID=<your-google-client-id>.apps.googleusercontent.com
    ```
-3. Set **Settings → Functions → Function Region** to **Singapore (`sin1`)** to minimize latency between Vercel, Render, and Neon, then deploy.
+3. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), add `http://localhost:3000` and `https://djangobnb-airnest.vercel.app` under **Authorized JavaScript origins** for your OAuth 2.0 Web Client ID.
+4. Set **Settings → Functions → Function Region** to **Singapore (`sin1`)** to minimize latency between Vercel, Render, and Neon, then deploy.
 
 ### Trailing Slash Routing
 `next.config.ts` enables `trailingSlash: true`. Keep client links and Django API endpoints terminated with a trailing slash (e.g. `/api/properties/`, `/inbox/`) to avoid extra redirect hops.
