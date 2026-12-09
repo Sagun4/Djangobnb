@@ -1,221 +1,287 @@
 'use client';
 
-import Modal from "./Modal";
 import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { addDays, format } from "date-fns";
 import { Range } from "react-date-range";
-import DatePicker from "../forms/Calendar"; 
+import Modal from "./Modal";
+import DatePicker from "../forms/Calendar";
 import CustomButton from "../forms/CustomButton";
 import useSearchModal, { SearchQuery } from "@/app/hooks/useSearchModal";
-import SelectCountry, {SelectCountryValue} from "../forms/SelectCountry";
+import SelectCountry, { SelectCountryValue } from "../forms/SelectCountry";
+import useCountries from "@/app/hooks/useCountries";
 
-const initialDateRange = {
-    startDate: new Date(),
-    endDate: new Date(),
-    key: 'selection'
+interface CounterRowProps {
+    label: string;
+    subtitle: string;
+    value: number;
+    min?: number;
+    max?: number;
+    onChange: (next: number) => void;
 }
 
-const SearchModal = () => {
-    let content = (<></>);
-    const searchModal = useSearchModal();
-    const [numGuests, setNumGuests] = useState<string>('1');
-    const [numBedrooms, setNumBedrooms] = useState<string>('0');
-    const [country, setCountry] = useState<SelectCountryValue>();
-    const [numBathrooms, setNumBathrooms] = useState<string>('0');
-    const [dateRange, setDateRange] = useState<Range>(initialDateRange);
+const CounterRow: React.FC<CounterRowProps> = ({
+    label,
+    subtitle,
+    value,
+    min = 0,
+    max = 20,
+    onChange,
+}) => (
+    <div className="flex items-center justify-between py-4 border-b border-neutral-100 last:border-b-0">
+        <div>
+            <p className="text-sm font-semibold text-neutral-900">{label}</p>
+            <p className="text-xs text-neutral-500 mt-0.5">{subtitle}</p>
+        </div>
+        <div className="flex items-center gap-3">
+            <button
+                type="button"
+                disabled={value <= min}
+                onClick={() => onChange(Math.max(min, value - 1))}
+                aria-label={`Decrease ${label}`}
+                className="w-9 h-9 rounded-full border border-neutral-300 flex items-center justify-center text-neutral-700 hover:border-neutral-900 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14" />
+                </svg>
+            </button>
+            <span className="w-6 text-center text-sm font-semibold text-neutral-900 tabular-nums">
+                {value === 0 ? "Any" : value}
+            </span>
+            <button
+                type="button"
+                disabled={value >= max}
+                onClick={() => onChange(Math.min(max, value + 1))}
+                aria-label={`Increase ${label}`}
+                className="w-9 h-9 rounded-full border border-neutral-300 flex items-center justify-center text-neutral-700 hover:border-neutral-900 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                </svg>
+            </button>
+        </div>
+    </div>
+);
 
-    //
-    //
+const SearchModalBody = () => {
+    const searchModal = useSearchModal();
+    const router = useRouter();
+    const pathname = usePathname();
+    const { getAll } = useCountries();
+
+    const initialQuery = searchModal.query;
+
+    const [country, setCountry] = useState<SelectCountryValue | null>(() => {
+        if (!initialQuery.country) return null;
+        const match = getAll().find((c) => c.label.toLowerCase() === initialQuery.country?.toLowerCase());
+        return match ?? { label: initialQuery.country, value: "" };
+    });
+    const [numGuests, setNumGuests] = useState<number>(initialQuery.guests || 0);
+    const [numBedrooms, setNumBedrooms] = useState<number>(initialQuery.bedrooms || 0);
+    const [numBathrooms, setNumBathrooms] = useState<number>(initialQuery.bathrooms || 0);
+    const [hasSelectedDates, setHasSelectedDates] = useState<boolean>(
+        Boolean(initialQuery.checkIn && initialQuery.checkOut)
+    );
+    const [dateRange, setDateRange] = useState<Range>(() =>
+        initialQuery.checkIn && initialQuery.checkOut
+            ? { startDate: initialQuery.checkIn, endDate: initialQuery.checkOut, key: "selection" }
+            : { startDate: new Date(), endDate: addDays(new Date(), 2), key: "selection" }
+    );
+
+    const currentTab: "location" | "dates" | "details" =
+        searchModal.step === "checkin" || searchModal.step === "checkout"
+            ? "dates"
+            : searchModal.step === "details"
+            ? "details"
+            : "location";
 
     const closeAndSearch = () => {
-        const newSearchQuery: SearchQuery = {
-            country: country?.label,
-            checkIn: dateRange.startDate,
-            checkOut: dateRange.endDate,
-            guests: parseInt(numGuests),
-            bedrooms: parseInt(numBedrooms),
-            bathrooms: parseInt(numBathrooms),
-            category: ''
+        let validStart: Date | undefined = undefined;
+        let validEnd: Date | undefined = undefined;
+
+        if (hasSelectedDates && dateRange.startDate && dateRange.endDate) {
+            validStart = dateRange.startDate;
+            validEnd =
+                dateRange.endDate > dateRange.startDate
+                    ? dateRange.endDate
+                    : addDays(dateRange.startDate, 1);
         }
+
+        const newSearchQuery: SearchQuery = {
+            country: country?.label || "",
+            checkIn: validStart,
+            checkOut: validEnd,
+            guests: numGuests,
+            bedrooms: numBedrooms,
+            bathrooms: numBathrooms,
+            category: searchModal.query.category || "",
+        };
 
         searchModal.setQuery(newSearchQuery);
         searchModal.close();
-    }
 
-    //
-    // Set date range
-
-    const _setDateRange = (selection: Range) => {
-        if (searchModal.step === 'checkin') {
-            searchModal.open('checkout');
-        } else if (searchModal.step === 'checkout') {
-            searchModal.open('details');
+        if (pathname !== "/") {
+            router.push("/");
         }
+    };
 
+    const handleClearAll = () => {
+        setCountry(null);
+        setNumGuests(0);
+        setNumBedrooms(0);
+        setNumBathrooms(0);
+        setHasSelectedDates(false);
+        searchModal.resetQuery();
+    };
+
+    const handleDateChange = (selection: Range) => {
+        setHasSelectedDates(true);
         setDateRange(selection);
-    }
+    };
 
-    //
-    // Contents
-
-    const contentLocation = (
-        <>
-            <h2 className="mb-6 text-2xl">Where do you want to go?</h2>
-
-            <SelectCountry
-                value={country}
-                onChange={(value) => setCountry(value as SelectCountryValue)}
-            />
-
-            <div className="mt-6 flex flex-row gap-4">
-                <CustomButton
-                    label="Search"
-                    onClick={closeAndSearch}
-                />
-                
-                <CustomButton
-                    label="Check in date ->"
-                    onClick={() => searchModal.open('checkin')}
-                    className="!bg-gray-500 !hover:bg-gray-600"
-                />
+    return (
+        <div className="space-y-5">
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-neutral-100 border border-neutral-200/80">
+                <button
+                    type="button"
+                    onClick={() => searchModal.open("location")}
+                    className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        currentTab === "location"
+                            ? "bg-white text-neutral-900 shadow-xs"
+                            : "text-neutral-600 hover:text-neutral-900"
+                    }`}
+                >
+                    Where
+                </button>
+                <button
+                    type="button"
+                    onClick={() => searchModal.open("checkin")}
+                    className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        currentTab === "dates"
+                            ? "bg-white text-neutral-900 shadow-xs"
+                            : "text-neutral-600 hover:text-neutral-900"
+                    }`}
+                >
+                    Dates
+                </button>
+                <button
+                    type="button"
+                    onClick={() => searchModal.open("details")}
+                    className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        currentTab === "details"
+                            ? "bg-white text-neutral-900 shadow-xs"
+                            : "text-neutral-600 hover:text-neutral-900"
+                    }`}
+                >
+                    Guests &amp; rooms
+                </button>
             </div>
-        </>
-    )
 
-    const contentCheckin = (
-        <>
-            <h2 className="mb-6 text-2xl">When do you want to check in?</h2>
+            {currentTab === "location" && (
+                <div className="space-y-3 pb-28">
+                    <div>
+                        <h3 className="text-lg font-bold text-neutral-900">Where do you want to go?</h3>
+                        <p className="text-sm text-neutral-500 mt-0.5">Choose a country or leave blank to explore anywhere.</p>
+                    </div>
+                    <SelectCountry value={country} onChange={setCountry} />
+                </div>
+            )}
 
-            <DatePicker
-                value={dateRange}
-                onChange={(value) => _setDateRange(value.selection)}
-            />
+            {currentTab === "dates" && (
+                <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                        <div>
+                            <h3 className="text-lg font-bold text-neutral-900">When are you traveling?</h3>
+                            <p className="text-sm text-neutral-500 mt-0.5">
+                                {hasSelectedDates && dateRange.startDate && dateRange.endDate
+                                    ? `${format(dateRange.startDate, "MMM d, yyyy")} – ${format(dateRange.endDate, "MMM d, yyyy")}`
+                                    : "Optional: pick check-in and check-out dates"}
+                            </p>
+                        </div>
+                        {hasSelectedDates && (
+                            <button
+                                type="button"
+                                onClick={() => setHasSelectedDates(false)}
+                                className="text-xs font-semibold text-neutral-600 hover:text-airbnb underline cursor-pointer"
+                            >
+                                Clear dates
+                            </button>
+                        )}
+                    </div>
 
-            <div className="mt-6 flex flex-row gap-4">
-                <CustomButton
-                    label="<- Location"
-                    onClick={() => searchModal.open('location')}
-                    className="!bg-gray-500 !hover:bg-gray-600"
-                />
-
-                <CustomButton
-                    label="Search"
-                    onClick={closeAndSearch}
-                />
-
-                <CustomButton
-                    label="Check out date ->"
-                    onClick={() => searchModal.open('checkout')}
-                    className="!bg-gray-500 !hover:bg-gray-600"
-                />
-            </div>
-        </>
-    )
-
-    const contentCheckout = (
-        <>
-            <h2 className="mb-6 text-2xl">When do you want to check out?</h2>
-
-            <DatePicker
-                value={dateRange}
-                onChange={(value) => _setDateRange(value.selection)}
-            />
-
-            <div className="mt-6 flex flex-row gap-4">
-                <CustomButton
-                    label="<- Check in date"
-                    onClick={() => searchModal.open('checkin')}
-                    className="!bg-gray-500 !hover:bg-gray-600"
-                />
-
-                <CustomButton
-                    label="Search"
-                    onClick={closeAndSearch}
-                />
-
-                <CustomButton
-                    label="Details ->"
-                    onClick={() => searchModal.open('details')}
-                    className="!bg-gray-500 !hover:bg-gray-600"
-                />
-            </div>
-        </>
-    )
-
-    const contentDetails = (
-        <>
-            <h2 className="mb-6 text-2xl">Details</h2>
-
-            <div className="space-y-4">
-                <div className="space-y-4">
-                    <label>Number of guests:</label>
-                    <input 
-                        type="number" 
-                        min="1" 
-                        value={numGuests} 
-                        placeholder="Number of guests..."
-                        onChange={(e) => setNumGuests(e.target.value)} 
-                        className="w-full h-14 px-4 border border-gray-300 rounded-xl"
+                    <DatePicker
+                        value={dateRange}
+                        onChange={(value) => handleDateChange(value.selection)}
                     />
                 </div>
+            )}
 
-                <div className="space-y-4">
-                    <label>Number of bedrooms:</label>
-                    <input 
-                        type="number" 
-                        min="1" 
-                        value={numBedrooms} 
-                        placeholder="Number of bedrooms..."
-                        onChange={(e) => setNumBedrooms(e.target.value)} 
-                        className="w-full h-14 px-4 border border-gray-300 rounded-xl"
-                    />
+            {currentTab === "details" && (
+                <div>
+                    <h3 className="text-lg font-bold text-neutral-900">Guests &amp; rooms</h3>
+                    <p className="text-sm text-neutral-500 mt-0.5 mb-2">Filter stays by minimum capacity.</p>
+
+                    <div className="divide-y divide-neutral-100">
+                        <CounterRow
+                            label="Guests"
+                            subtitle="Minimum travelers accommodated"
+                            value={numGuests}
+                            onChange={setNumGuests}
+                        />
+                        <CounterRow
+                            label="Bedrooms"
+                            subtitle="Minimum number of bedrooms"
+                            value={numBedrooms}
+                            onChange={setNumBedrooms}
+                        />
+                        <CounterRow
+                            label="Bathrooms"
+                            subtitle="Minimum number of bathrooms"
+                            value={numBathrooms}
+                            onChange={setNumBathrooms}
+                        />
+                    </div>
                 </div>
+            )}
 
-                <div className="space-y-4">
-                    <label>Number of bathrooms:</label>
-                    <input 
-                        type="number" 
-                        min="1" 
-                        value={numBathrooms} 
-                        placeholder="Number of bathrooms..."
-                        onChange={(e) => setNumBathrooms(e.target.value)} 
-                        className="w-full h-14 px-4 border border-gray-300 rounded-xl"
-                    />
+            <div className="pt-4 border-t border-neutral-200 flex items-center justify-between gap-3">
+                <button
+                    type="button"
+                    onClick={handleClearAll}
+                    className="text-sm font-semibold text-neutral-600 hover:text-neutral-900 underline underline-offset-2 px-2 py-2 cursor-pointer"
+                >
+                    Clear all
+                </button>
+
+                <div className="flex items-center gap-2.5 flex-1 justify-end max-w-xs">
+                    {currentTab !== "details" && (
+                        <CustomButton
+                            variant="outline"
+                            label="Next"
+                            onClick={() =>
+                                searchModal.open(currentTab === "location" ? "checkin" : "details")
+                            }
+                        />
+                    )}
+                    <CustomButton label="Search" onClick={closeAndSearch} />
                 </div>
             </div>
+        </div>
+    );
+};
 
-            <div className="mt-6 flex flex-row gap-4">
-                <CustomButton
-                    label="<- Check out date"
-                    onClick={() => searchModal.open('checkout')}
-                    className="!bg-gray-500 !hover:bg-gray-600"
-                />
-
-                <CustomButton
-                    label="Search"
-                    onClick={closeAndSearch}
-                />
-            </div>
-        </>
-    )
-
-    if (searchModal.step == 'location') {
-        content = contentLocation;
-    } else if (searchModal.step == 'checkin') {
-        content = contentCheckin;
-    } else if (searchModal.step == 'checkout') {
-        content = contentCheckout;
-    } else if (searchModal.step == 'details') {
-        content = contentDetails;
-    }
+const SearchModal = () => {
+    const searchModal = useSearchModal();
 
     return (
         <Modal
-            label="Search"
-            content={content}
+            label="Search stays"
+            content={searchModal.isOpen ? <SearchModalBody /> : <></>}
             close={searchModal.close}
             isOpen={searchModal.isOpen}
+            size="md"
         />
-    )
-}
+    );
+};
 
 export default SearchModal;

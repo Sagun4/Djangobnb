@@ -67,11 +67,14 @@ WEBSITE_URL = (
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     "ROTATE_REFRESH_TOKENS": False,
     "BLACKLIST_AFTER_ROTATION": False,
     "UPDATE_LAST_LOGIN": True,
-    "SIGNING_KEY": os.environ.get("JWT_SIGNING_KEY", "acomplexkey"),
+    "SIGNING_KEY": os.environ.get(
+        "JWT_SIGNING_KEY",
+        "django-insecure-local-dev-jwt-signing-key-please-override-in-production-64bytes",
+    ),
     "ALGORITHM": "HS512",
 }
 
@@ -89,7 +92,10 @@ REST_FRAMEWORK = {
     )
 }
 
-CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_ALL_ORIGINS = os.environ.get(
+    'CORS_ALLOW_ALL_ORIGINS',
+    'True' if DEBUG else 'False'
+) in ['1', 'True', 'true']
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
@@ -104,6 +110,13 @@ CORS_ALLOWED_ORIGINS = [
     "https://paudelsagun.com.np",
     "https://www.paudelsagun.com.np",
     "https://api.paudelsagun.com.np",
+]
+if os.environ.get('FRONTEND_URL'):
+    CORS_ALLOWED_ORIGINS.append(os.environ.get('FRONTEND_URL').rstrip('/'))
+
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://djangobnb.*\.vercel\.app$",
+    r"^https://.*\.onrender\.com$",
 ]
 
 CSRF_TRUSTED_ORIGINS = [

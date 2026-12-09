@@ -1,76 +1,42 @@
-import Image from "next/image";
-import Link from "next/link";
-import apiService, { formatImageUrl } from "../services/apiService";
+import apiService from "../services/apiService";
 import { getUserId } from "../lib/actions";
-
-interface ReservationItem {
-    id: string;
-    start_date: string;
-    end_date: string;
-    number_of_nights: number;
-    total_price: string | number;
-    property: {
-        id: string;
-        title: string;
-        image_url: string | null;
-    };
-}
+import MyReservationsClient, { ReservationItem } from "../components/properties/MyReservationsClient";
+import AuthPrompt from "../components/AuthPrompt";
 
 const MyReservationsPage = async () => {
     const userId = await getUserId();
 
     if (!userId) {
         return (
-            <main className="max-w-375 mx-auto px-6 py-12">
-                <p>You need to be authenticated...</p>
+            <main className="max-w-[1500px] w-full mx-auto px-4 sm:px-6 py-12">
+                <AuthPrompt
+                    title="Sign in to view your trips"
+                    description="Log in to review upcoming reservations, message hosts, or manage your bookings."
+                />
             </main>
         );
     }
 
-    const response = await apiService.get<ReservationItem[] | { data?: ReservationItem[] }>('/api/auth/myreservations/');
-    const reservations = Array.isArray(response) ? response : (response.data || []);
+    let reservations: ReservationItem[] = [];
+    try {
+        const response = await apiService.get<ReservationItem[] | { data?: ReservationItem[] }>(
+            "/api/auth/myreservations/"
+        );
+        reservations = Array.isArray(response) ? response : response.data || [];
+    } catch {
+        reservations = [];
+    }
 
     return (
-        <main className="max-w-375 mx-auto px-6 pb-6">
-            <h1 className="my-6 text-2xl">My reservations</h1>
-
-            <div className="space-y-4">
-                {reservations.map((reservation) => {
-                    const imageSrc = formatImageUrl(reservation.property.image_url) || '/beach1.jpg';
-                    return (
-                        <div key={reservation.id} className="p-5 grid grid-cols-1 md:grid-cols-4 gap-4 shadow-md border border-gray-300 rounded-xl">
-                            <div className="col-span-1">
-                                <div className="relative overflow-hidden aspect-square rounded-xl">
-                                    <Image
-                                        fill
-                                        src={imageSrc}
-                                        unoptimized
-                                        className="hover:scale-110 object-cover transition h-full w-full"
-                                        alt={reservation.property.title}
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="col-span-1 md:col-span-3">
-                                <h2 className="mb-4 text-xl">{reservation.property.title}</h2>
-
-                                <p className="mb-2"><strong>Check in date:</strong> {reservation.start_date}</p>
-                                <p className="mb-2"><strong>Check out date:</strong> {reservation.end_date}</p>
-
-                                <p className="mb-2"><strong>Number of nights:</strong> {reservation.number_of_nights}</p>
-                                <p className="mb-2"><strong>Total price:</strong> ${reservation.total_price}</p>
-
-                                <Link
-                                    href={`/properties/${reservation.property.id}/`}
-                                    className="mt-6 inline-block cursor-pointer py-4 px-6 bg-airbnb text-white rounded-xl"
-                                >
-                                    Go to property
-                                </Link>
-                            </div>
-                        </div>
-                    );
-                })}
+        <main className="max-w-[1500px] w-full mx-auto px-4 sm:px-6 py-8 pb-16">
+            <div className="pb-6 mb-6 border-b border-neutral-200">
+                <h1 className="text-2xl sm:text-3xl font-bold text-neutral-900 tracking-tight">My trips</h1>
+                <p className="text-sm text-neutral-500 mt-1">
+                    Review your upcoming stays and past reservations.
+                </p>
             </div>
+
+            <MyReservationsClient initialReservations={reservations} />
         </main>
     );
 };

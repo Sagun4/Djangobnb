@@ -1,27 +1,18 @@
 'use client';
 
-import { useEffect, useState, useRef } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import { getCachedAccessToken } from "@/app/services/apiService";
+import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
+import { getCachedAccessToken, getWebSocketHost } from "@/app/services/apiService";
+import useToast from "@/app/hooks/useToast";
 
 interface NotificationListenerProps {
     userId: string | null;
 }
 
-interface NotificationData {
-    type: 'chat' | 'booking';
-    title: string;
-    body: string;
-    conversationId?: string;
-    propertyId?: string;
-}
-
 const NotificationListener: React.FC<NotificationListenerProps> = ({ userId }) => {
     const pathname = usePathname();
     const pathnameRef = useRef(pathname);
-    const router = useRouter();
-    const [notification, setNotification] = useState<NotificationData | null>(null);
-    const [isVisible, setIsVisible] = useState(false);
+    const addToast = useToast((state) => state.addToast);
 
     useEffect(() => {
         pathnameRef.current = pathname;
@@ -32,64 +23,70 @@ const NotificationListener: React.FC<NotificationListenerProps> = ({ userId }) =
 
         let socket: WebSocket | null = null;
         let active = true;
+        let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+        let attempt = 0;
 
         const connectNotificationWS = async () => {
             try {
-                const token = await getCachedAccessToken();
+                const token = await getCachedAccessToken(attempt > 0);
                 if (!token || !active) return;
 
-                const host = (process.env.NEXT_PUBLIC_API_HOST || 'http://127.0.0.1:8000').replace(/^http/, 'ws');
-                const wsUrl = `${host}/ws/notifications/?token=${token}`;
-
+                const wsUrl = `${getWebSocketHost()}/ws/notifications/?token=${encodeURIComponent(token)}`;
                 socket = new WebSocket(wsUrl);
+
+                socket.onopen = () => {
+                    attempt = 0;
+                };
 
                 socket.onmessage = (event) => {
                     try {
                         const data = JSON.parse(event.data);
-                        console.log("Global Notification received:", data);
 
-                        if (data.type === 'chat_notification') {
+                        if (data.type === "chat_notification") {
                             const { conversation_id, body, name } = data;
-                            const currentPathname = pathnameRef.current;
+                            const currentPath = pathnameRef.current;
 
-                            // Only show alert if the user is NOT currently inside this specific chat room
-                            if (currentPathname !== `/inbox/${conversation_id}/` && currentPathname !== `/inbox/${conversation_id}`) {
-                                setNotification({
-                                    type: 'chat',
-                                    title: `New message from ${name}`,
-                                    body: body,
-                                    conversationId: conversation_id
-                                });
-                                setIsVisible(true);
+                            if (
+                                currentPath !== `/inbox/${conversation_id}/` &&
+                                currentPath !== `/inbox/${conversation_id}`
+                            ) {
+                                addToast({
+                                    variant: "info",
+                                    title: `New message from ${name || "Member"}`,
+                                    body,
+                                    href: `/inbox/${conversation_id}/`,
+                                }, 6000);
                             }
-                        } else if (data.type === 'booking_notification') {
-                            const { property_id, property_title, guest_name } = data;
+                        } else if (data.type === "booking_notification") {
+                            const { property_title, guest_name, action } = data;
+                            const isCancelled = action === "cancelled";
 
-                            setNotification({
-                                type: 'booking',
-                                title: `Property Booked!`,
-                                body: `${guest_name} just booked your property "${property_title}"`,
-                                propertyId: property_id
-                            });
-                            setIsVisible(true);
+                            addToast({
+                                variant: isCancelled ? "info" : "success",
+                                title: isCancelled ? "Reservation cancelled" : "New booking received!",
+                                body: isCancelled
+                                    ? `${guest_name} cancelled a booking for "${property_title}".`
+                                    : `${guest_name} just booked "${property_title}".`,
+                                href: "/myproperties/",
+                            }, 6500);
                         }
-                    } catch (err) {
-                        console.error("Error parsing global notification:", err);
+                    } catch {
+                        // Ignore malformed notification payloads
                     }
                 };
 
                 socket.onclose = () => {
-                    if (active) {
-                        setTimeout(connectNotificationWS, 5000);
-                    }
+                    if (!active) return;
+                    attempt += 1;
+                    const delay = Math.min(30_000, 3_000 * Math.pow(1.5, attempt - 1));
+                    reconnectTimer = setTimeout(connectNotificationWS, delay);
                 };
 
-                socket.onerror = (err) => {
-                    console.error("Notification WebSocket error:", err);
+                socket.onerror = () => {
+                    // Handled cleanly by onclose reconnect backoff
                 };
-
-            } catch (err) {
-                console.error("Failed to connect notification WebSocket:", err);
+            } catch {
+                // Ignore initial WS connection failure
             }
         };
 
@@ -97,91 +94,15 @@ const NotificationListener: React.FC<NotificationListenerProps> = ({ userId }) =
 
         return () => {
             active = false;
+            if (reconnectTimer) clearTimeout(reconnectTimer);
             if (socket) {
+                socket.onclose = null;
                 socket.close();
             }
         };
-    }, [userId]);
+    }, [userId, addToast]);
 
-    useEffect(() => {
-        if (isVisible) {
-            const timer = setTimeout(() => {
-                setIsVisible(false);
-            }, 5000); // auto dismiss after 5s like booking banner
-            return () => clearTimeout(timer);
-        }
-    }, [isVisible]);
-
-    const dismiss = () => {
-        setIsVisible(false);
-    };
-
-    if (!isVisible || !notification) return null;
-
-    if (notification.type === 'booking') {
-        return (
-            <div 
-                onClick={() => {
-                    setIsVisible(false);
-                    router.push('/myproperties/');
-                }}
-                className="mb-6 p-4 bg-emerald-500 text-white rounded-xl flex items-center justify-between shadow-md transition-all duration-300 animate-in fade-in slide-in-from-top-4 cursor-pointer hover:bg-emerald-600"
-            >
-                <div className="flex items-center space-x-3">
-                    <svg className="w-6 h-6 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <span className="font-semibold">{notification.body}</span>
-                </div>
-                <button 
-                    onClick={(e) => {
-                        e.stopPropagation(); // Avoid navigating when dismiss is clicked
-                        dismiss();
-                    }} 
-                    className="hover:bg-emerald-600 p-1.5 rounded-lg transition-colors cursor-pointer shrink-0"
-                    aria-label="Dismiss message"
-                >
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
-            </div>
-        );
-    }
-
-    return (
-        <div 
-            onClick={() => {
-                setIsVisible(false);
-                if (notification.conversationId) {
-                    router.push(`/inbox/${notification.conversationId}/`);
-                }
-            }}
-            className="fixed top-32 right-6 z-50 max-w-sm w-full bg-emerald-500 text-white p-4 rounded-xl flex items-start justify-between shadow-xl transition-all duration-300 animate-in fade-in slide-in-from-top-4 cursor-pointer hover:bg-emerald-600"
-        >
-            <div className="flex items-start space-x-3 pr-2">
-                <svg className="w-6 h-6 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                </svg>
-                <div className="flex flex-col">
-                    <span className="font-bold text-sm">{notification.title}</span>
-                    <span className="text-xs opacity-90 line-clamp-2 mt-1">{notification.body}</span>
-                </div>
-            </div>
-            <button 
-                onClick={(e) => {
-                    e.stopPropagation(); // Avoid navigating when dismiss is clicked
-                    dismiss();
-                }} 
-                className="hover:bg-emerald-700 p-1 rounded-lg transition-colors cursor-pointer shrink-0"
-                aria-label="Dismiss message"
-            >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-            </button>
-        </div>
-    );
+    return null;
 };
 
 export default NotificationListener;

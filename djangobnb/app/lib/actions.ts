@@ -2,6 +2,15 @@
 
 import { cookies } from 'next/headers';
 
+const API_HOST = process.env.NEXT_PUBLIC_API_HOST || 'http://127.0.0.1:8000';
+
+const cookieBaseOptions = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax' as const,
+    path: '/',
+};
+
 export async function handleRefresh() {
     const refreshToken = await getRefreshToken();
 
@@ -12,38 +21,45 @@ export async function handleRefresh() {
     const cookieStore = await cookies();
 
     try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_HOST}/api/auth/token/refresh/`, {
+        const response = await fetch(`${API_HOST}/api/auth/token/refresh/`, {
             method: 'POST',
             body: JSON.stringify({
-                refresh: refreshToken
+                refresh: refreshToken,
             }),
             headers: {
-                'Accept': 'application/json',
-                'Content-Type': 'application/json'
-            }
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+            },
         });
+
+        if (response.status === 401 || response.status === 400) {
+            await resetAuthCookies();
+            return null;
+        }
+
+        if (!response.ok) {
+            return null;
+        }
 
         const json = await response.json();
 
         if (json.access) {
             try {
                 cookieStore.set('session_access_token', json.access, {
-                    httpOnly: true,
-                    secure: process.env.NODE_ENV === 'production',
+                    ...cookieBaseOptions,
                     maxAge: 60 * 60, // 60 minutes
-                    path: '/'
                 });
             } catch {
                 // Cookies cannot be modified during Server Component render
             }
 
-            return json.access;
-        } else {
-            await resetAuthCookies();
-            return null;
+            return json.access as string;
         }
-    } catch {
+
         await resetAuthCookies();
+        return null;
+    } catch {
+        // Do not wipe valid cookies on transient network failure
         return null;
     }
 }
@@ -52,24 +68,18 @@ export async function handleLogin(userId: string, accessToken: string, refreshTo
     const cookieStore = await cookies();
 
     cookieStore.set('session_userid', userId, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        maxAge: 60 * 60 * 24 * 7, // One week
-        path: '/'
+        ...cookieBaseOptions,
+        maxAge: 60 * 60 * 24 * 7, // 7 days
     });
 
     cookieStore.set('session_access_token', accessToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        ...cookieBaseOptions,
         maxAge: 60 * 60, // 60 minutes
-        path: '/'
     });
 
     cookieStore.set('session_refresh_token', refreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        maxAge: 60 * 60 * 24 * 7, // One week
-        path: '/'
+        ...cookieBaseOptions,
+        maxAge: 60 * 60 * 24 * 7, // 7 days
     });
 }
 
@@ -77,9 +87,12 @@ export async function resetAuthCookies() {
     try {
         const cookieStore = await cookies();
 
-        cookieStore.set('session_userid', '');
-        cookieStore.set('session_access_token', '');
-        cookieStore.set('session_refresh_token', '');
+        for (const name of ['session_userid', 'session_access_token', 'session_refresh_token']) {
+            cookieStore.set(name, '', {
+                ...cookieBaseOptions,
+                maxAge: 0,
+            });
+        }
     } catch {
         // Cookies cannot be modified during Server Component render
     }
@@ -99,11 +112,11 @@ export async function getAccessToken() {
         try {
             const parts = accessToken.split('.');
             if (parts.length === 3) {
-                const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf-8'));
+                const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf-8'));
                 const exp = payload.exp;
                 const now = Math.floor(Date.now() / 1000);
-                // If token expires in less than 10 seconds, force a refresh
-                if (exp && exp - now < 10) {
+                // If token expires in less than 15 seconds, refresh proactively
+                if (exp && exp - now < 15) {
                     accessToken = undefined;
                 }
             } else {
@@ -115,13 +128,13 @@ export async function getAccessToken() {
     }
 
     if (!accessToken) {
-        accessToken = await handleRefresh();
+        accessToken = (await handleRefresh()) ?? undefined;
     }
-    return accessToken;
+    return accessToken ?? null;
 }
 
 export async function getRefreshToken() {
     const cookieStore = await cookies();
     const refreshToken = cookieStore.get('session_refresh_token')?.value;
-    return refreshToken;
+    return refreshToken || null;
 }

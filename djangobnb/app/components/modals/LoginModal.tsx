@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Modal from "./Modal";
 import useLoginModal from "@/app/hooks/useLoginModal";
+import useSignupModal from "@/app/hooks/useSignupModal";
 import CustomButton from "../forms/CustomButton";
 import { handleLogin } from "@/app/lib/actions";
 import apiService, { clearCachedAccessToken } from "@/app/services/apiService";
@@ -16,84 +17,144 @@ interface AuthResponse {
 
 const LoginModal = () => {
     const loginModal = useLoginModal();
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
+    const signupModal = useSignupModal();
+    const [email, setEmail] = useState("");
+    const [password, setPassword] = useState("");
+    const [showPassword, setShowPassword] = useState(false);
     const [errors, setErrors] = useState<string[]>([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const submitLogin = async () => {
+    const handleClose = () => {
+        setErrors([]);
+        setShowPassword(false);
+        loginModal.onClose();
+    };
+
+    const submitLogin = async (e?: React.FormEvent) => {
+        e?.preventDefault();
         if (isSubmitting) return;
+
+        if (!email.trim() || !password) {
+            setErrors(["Please enter both your email address and password."]);
+            return;
+        }
+
         setIsSubmitting(true);
         setErrors([]);
 
-        const formData = { email, password };
-
         try {
-            const response = await apiService.postWithoutToken<AuthResponse>('/api/auth/login/', JSON.stringify(formData));
+            const response = await apiService.postWithoutToken<AuthResponse>(
+                "/api/auth/login/",
+                JSON.stringify({ email: email.trim(), password })
+            );
 
             if (response.access && response.refresh && response.user?.pk) {
                 clearCachedAccessToken();
                 await handleLogin(response.user.pk, response.access, response.refresh);
-
                 loginModal.onClose();
-                window.location.href = '/';
+                window.location.href = "/";
             } else {
-                const nonErrorKeys = ['key', 'access', 'refresh', 'user'];
+                const nonErrorKeys = ["key", "access", "refresh", "user"];
                 const tempErrors: string[] = Object.entries(response || {})
                     .filter(([key]) => !nonErrorKeys.includes(key))
-                    .map(([, error]) => {
-                        if (Array.isArray(error)) {
-                            return error.join(' ');
-                        }
-                        return String(error);
-                    });
+                    .map(([, error]) => (Array.isArray(error) ? error.join(" ") : String(error)));
 
-                setErrors(tempErrors.length > 0 ? tempErrors : ['Login failed. Please try again.']);
+                setErrors(tempErrors.length > 0 ? tempErrors : ["Invalid email or password. Please try again."]);
             }
         } catch {
-            setErrors(['Connection error. Please try again.']);
+            setErrors(["Connection error. Please try again."]);
         } finally {
             setIsSubmitting(false);
         }
     };
 
+    const switchToSignup = () => {
+        handleClose();
+        signupModal.onOpen();
+    };
+
     const content = (
-        <form action={submitLogin} className="space-y-4">
-            <input
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Your e-mail address"
-                type="email"
-                className="w-full h-13.5 px-4 border border-gray-300 rounded-xl"
-            />
+        <form onSubmit={submitLogin} className="space-y-4">
+            <div className="mb-2">
+                <h3 className="text-xl font-bold text-neutral-900">Welcome back to Airnest</h3>
+                <p className="text-sm text-neutral-500 mt-1">Sign in to manage bookings, favorites, and messages.</p>
+            </div>
 
-            <input
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Your password"
-                type="password"
-                className="w-full h-13.5 px-4 border border-gray-300 rounded-xl"
-            />
+            <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-neutral-700 uppercase tracking-wide">Email</label>
+                <input
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    className="w-full h-12 px-4 border border-neutral-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900 focus:border-transparent"
+                />
+            </div>
 
-            {errors.map((error, index) => (
-                <div
-                    key={`error_${index}`}
-                    className="p-5 bg-airbnb text-white rounded-xl opacity-80"
-                >
-                    {error}
+            <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-neutral-700 uppercase tracking-wide">Password</label>
+                <div className="relative">
+                    <input
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Enter your password"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete="current-password"
+                        required
+                        className="w-full h-12 pl-4 pr-16 border border-neutral-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900 focus:border-transparent"
+                    />
+                    <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-neutral-500 hover:text-neutral-900 px-2 py-1 cursor-pointer"
+                    >
+                        {showPassword ? "Hide" : "Show"}
+                    </button>
                 </div>
-            ))}
+            </div>
 
-            <CustomButton
-                label={isSubmitting ? "Submitting..." : "Submit"}
-                onClick={submitLogin}
-            />
+            {errors.length > 0 && (
+                <div className="space-y-2">
+                    {errors.map((error, index) => (
+                        <div
+                            key={`error_${index}`}
+                            className="px-4 py-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-sm font-medium"
+                        >
+                            {error}
+                        </div>
+                    ))}
+                </div>
+            )}
+
+            <div className="pt-1">
+                <CustomButton
+                    type="submit"
+                    disabled={isSubmitting}
+                    label={isSubmitting ? "Logging in..." : "Log in"}
+                />
+            </div>
+
+            <p className="text-center text-sm text-neutral-500 pt-2">
+                New to Airnest?{" "}
+                <button
+                    type="button"
+                    onClick={switchToSignup}
+                    className="font-semibold text-neutral-900 underline underline-offset-2 hover:text-airbnb cursor-pointer"
+                >
+                    Create an account
+                </button>
+            </p>
         </form>
     );
 
     return (
         <Modal
             isOpen={loginModal.isOpen}
-            close={loginModal.onClose}
+            close={handleClose}
             label="Log in"
+            size="sm"
             content={content}
         />
     );

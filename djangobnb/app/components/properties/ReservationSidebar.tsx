@@ -1,23 +1,26 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { Range, RangeKeyDict } from 'react-date-range';
-import { differenceInDays, eachDayOfInterval, format } from 'date-fns';
+import { addDays, differenceInCalendarDays, eachDayOfInterval, format, subDays } from 'date-fns';
 import { useRouter } from 'next/navigation';
 import DatePicker from '../forms/Calendar';
 import apiService from '@/app/services/apiService';
 import useLoginModal from '@/app/hooks/useLoginModal';
-
-const initialDateRange: Range = {
-    startDate: new Date(),
-    endDate: new Date(),
-    key: 'selection'
-};
+import useToast from '@/app/hooks/useToast';
+import CustomButton from '../forms/CustomButton';
 
 export type Property = {
     id: string;
+    title?: string;
     guests: number;
-    price_per_night: number;
+    price_per_night: number | string;
+    upcoming_bookings_count?: number;
+    landlord?: {
+        id: string;
+        name: string;
+    };
 };
 
 interface ReservationSidebarProps {
@@ -41,28 +44,73 @@ interface BookingResponse {
 
 const ReservationSidebar: React.FC<ReservationSidebarProps> = ({ property, userId }) => {
     const loginModal = useLoginModal();
+    const toast = useToast();
     const router = useRouter();
 
-    const price = parseFloat(String(property.price_per_night));
-    const [dateRange, setDateRange] = useState<Range>(initialDateRange);
+    const isOwner = Boolean(userId && property.landlord?.id && userId === property.landlord.id);
+    const price = parseFloat(String(property.price_per_night)) || 0;
+    const maxGuests = Math.max(1, property.guests || 1);
+
+    const [dateRange, setDateRange] = useState<Range>(() => ({
+        startDate: new Date(),
+        endDate: addDays(new Date(), 1),
+        key: 'selection',
+    }));
     const [bookedDates, setBookedDates] = useState<Date[]>([]);
     const [guests, setGuests] = useState<number>(1);
     const [error, setError] = useState<string | null>(null);
     const [isBooking, setIsBooking] = useState(false);
 
-    const guestsRange = Array.from({ length: property.guests }, (_, i) => i + 1);
+    const guestsRange = useMemo(
+        () => Array.from({ length: maxGuests }, (_, i) => i + 1),
+        [maxGuests]
+    );
 
-    // Derive nights, fee, and total directly from dateRange and price
     const rawDays =
         dateRange.startDate && dateRange.endDate
-            ? differenceInDays(dateRange.endDate, dateRange.startDate)
+            ? differenceInCalendarDays(dateRange.endDate, dateRange.startDate)
             : 1;
     const nights = rawDays > 0 ? rawDays : 1;
-    const fee = ((price * nights) / 100) * 5;
-    const totalPrice = price * nights + fee;
+    const subtotal = price * nights;
+    const fee = Math.round(subtotal * 5) / 100;
+    const totalPrice = subtotal + fee;
+
+    useEffect(() => {
+        let active = true;
+
+        const fetchReservations = async () => {
+            try {
+                const response = await apiService.get<ReservationsResponse>(
+                    `/api/properties/${property.id}/reservations/`
+                );
+                if (!active) return;
+
+                const reservations = response.data || [];
+                const dates: Date[] = [];
+
+                reservations.forEach((reservation) => {
+                    const start = new Date(`${reservation.start_date}T00:00:00`);
+                    const end = new Date(`${reservation.end_date}T00:00:00`);
+                    // Disable occupied nights [start, end - 1 day] so back-to-back check-in on checkout day is allowed
+                    const lastOccupiedNight = end > start ? subDays(end, 1) : start;
+                    const range = eachDayOfInterval({ start, end: lastOccupiedNight });
+                    dates.push(...range);
+                });
+                setBookedDates(dates);
+            } catch {
+                // Ignore failed reservation fetch
+            }
+        };
+
+        fetchReservations();
+
+        return () => {
+            active = false;
+        };
+    }, [property.id]);
 
     const performBooking = async () => {
-        if (isBooking) return;
+        if (isBooking || isOwner) return;
         setError(null);
 
         if (!userId) {
@@ -70,43 +118,59 @@ const ReservationSidebar: React.FC<ReservationSidebarProps> = ({ property, userI
             return;
         }
 
-        if (!dateRange.startDate || !dateRange.endDate) return;
+        if (!dateRange.startDate || !dateRange.endDate) {
+            setError('Please select check-in and check-out dates.');
+            return;
+        }
+
+        const effectiveEnd =
+            dateRange.endDate > dateRange.startDate
+                ? dateRange.endDate
+                : addDays(dateRange.startDate, 1);
 
         try {
-            const range = eachDayOfInterval({
+            const stayNights = eachDayOfInterval({
                 start: dateRange.startDate,
-                end: dateRange.endDate
+                end: subDays(effectiveEnd, 1),
             });
 
-            const hasOverlap = range.some((date) =>
-                bookedDates.some((bookedDate) =>
-                    date.getFullYear() === bookedDate.getFullYear() &&
-                    date.getMonth() === bookedDate.getMonth() &&
-                    date.getDate() === bookedDate.getDate()
+            const hasOverlap = stayNights.some((date) =>
+                bookedDates.some(
+                    (bookedDate) =>
+                        date.getFullYear() === bookedDate.getFullYear() &&
+                        date.getMonth() === bookedDate.getMonth() &&
+                        date.getDate() === bookedDate.getDate()
                 )
             );
 
             if (hasOverlap) {
-                setError('This property is already booked for the selected dates.');
+                setError('Selected dates include nights that are already booked.');
                 return;
             }
         } catch {
-            // Proceed to server-side overlap validation
+            // Fall through to authoritative server overlap check
         }
 
         setIsBooking(true);
         try {
             const formData = new FormData();
-            formData.append('guests', guests.toString());
+            formData.append('guests', String(guests));
             formData.append('start_date', format(dateRange.startDate, 'yyyy-MM-dd'));
-            formData.append('end_date', format(dateRange.endDate, 'yyyy-MM-dd'));
-            formData.append('number_of_nights', nights.toString());
-            formData.append('total_price', totalPrice.toFixed(2));
+            formData.append('end_date', format(effectiveEnd, 'yyyy-MM-dd'));
 
-            const response = await apiService.post<BookingResponse>(`/api/properties/${property.id}/book/`, formData);
+            const response = await apiService.post<BookingResponse>(
+                `/api/properties/${property.id}/book/`,
+                formData
+            );
 
             if (response.success) {
-                router.push('/?booking_success=true');
+                toast.addToast({
+                    variant: 'success',
+                    title: 'Reservation confirmed!',
+                    body: `You booked ${nights} night${nights === 1 ? '' : 's'} starting ${format(dateRange.startDate, 'MMM d, yyyy')}.`,
+                });
+                router.push('/myreservations/');
+                router.refresh();
             } else {
                 setError(response.error || 'Something went wrong. Please try again.');
             }
@@ -123,11 +187,12 @@ const ReservationSidebar: React.FC<ReservationSidebarProps> = ({ property, userI
 
         setError(null);
         const newStartDate = new Date(selection.startDate);
-        const newEndDate = new Date(selection.endDate);
+        let newEndDate = new Date(selection.endDate);
 
-        if (newEndDate <= newStartDate) {
-            newEndDate.setDate(newStartDate.getDate() + 1);
+        if (differenceInCalendarDays(newEndDate, newStartDate) < 1) {
+            newEndDate = addDays(newStartDate, 1);
         }
+
         setDateRange({
             ...dateRange,
             startDate: newStartDate,
@@ -135,55 +200,93 @@ const ReservationSidebar: React.FC<ReservationSidebarProps> = ({ property, userI
         });
     };
 
-    useEffect(() => {
-        let active = true;
+    if (isOwner) {
+        const upcomingCount = property.upcoming_bookings_count || 0;
+        return (
+            <aside className="lg:sticky lg:top-28 h-fit p-6 rounded-2xl border border-neutral-200 bg-white shadow-lg space-y-5">
+                <div className="flex items-center justify-between">
+                    <div>
+                        <span className="text-2xl font-bold text-neutral-900">${price.toFixed(0)}</span>
+                        <span className="text-sm text-neutral-500"> / night</span>
+                    </div>
+                    <span className="px-3 py-1 rounded-full bg-neutral-900 text-white text-xs font-semibold">
+                        Your listing
+                    </span>
+                </div>
 
-        const fetchReservations = async () => {
-            try {
-                const response = await apiService.get<ReservationsResponse>(`/api/properties/${property.id}/reservations/`);
-                if (!active) return;
+                <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/80 space-y-1">
+                    <p className="text-sm font-semibold text-neutral-900">You host this property</p>
+                    <p className="text-xs text-neutral-600 leading-relaxed">
+                        {upcomingCount > 0
+                            ? `You currently have ${upcomingCount} active or upcoming booking${upcomingCount > 1 ? 's' : ''} on this listing.`
+                            : 'No upcoming bookings yet. Your listing is visible to guests.'}
+                    </p>
+                </div>
 
-                const reservations = response.data || [];
-                const dates: Date[] = [];
-
-                reservations.forEach((reservation) => {
-                    const range = eachDayOfInterval({
-                        start: new Date(reservation.start_date + 'T00:00:00'),
-                        end: new Date(reservation.end_date + 'T00:00:00')
-                    });
-                    dates.push(...range);
-                });
-                setBookedDates(dates);
-            } catch {
-                // Ignore failed reservation fetch
-            }
-        };
-
-        fetchReservations();
-
-        return () => {
-            active = false;
-        };
-    }, [property.id]);
+                <Link
+                    href="/myproperties/"
+                    className="block w-full py-3.5 px-5 text-center text-sm font-semibold rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white transition-colors"
+                >
+                    Open host dashboard
+                </Link>
+            </aside>
+        );
+    }
 
     return (
-        <aside className="mt-6 p-6 col-span-2 rounded-xl border border-gray-300 shadow-xl">
-            <h2 className="mb-5 text-2xl">${price.toFixed(2)} per night</h2>
-            <DatePicker
-                value={dateRange}
-                onChange={handleDateRangeChange}
-                bookedDates={bookedDates}
-            />
-            <div className="mb-6 p-3 border border-gray-400 rounded-xl">
-                <label className="mb-2 block font-bold text-xs">Guests</label>
+        <aside className="lg:sticky lg:top-28 h-fit p-6 rounded-2xl border border-neutral-200 bg-white shadow-xl space-y-5">
+            <div className="flex items-baseline justify-between">
+                <div>
+                    <span className="text-2xl font-bold text-neutral-900">${price.toFixed(0)}</span>
+                    <span className="text-sm text-neutral-500"> night</span>
+                </div>
+                <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
+                    Instant book
+                </span>
+            </div>
 
+            {/* Selected dates summary */}
+            <div className="grid grid-cols-2 rounded-xl border border-neutral-300 overflow-hidden divide-x divide-neutral-300">
+                <div className="p-3 bg-neutral-50/60">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Check-in</p>
+                    <p className="text-sm font-semibold text-neutral-900 mt-0.5">
+                        {dateRange.startDate ? format(dateRange.startDate, 'MMM d, yyyy') : 'Select'}
+                    </p>
+                </div>
+                <div className="p-3 bg-neutral-50/60">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Check-out</p>
+                    <p className="text-sm font-semibold text-neutral-900 mt-0.5">
+                        {dateRange.endDate ? format(dateRange.endDate, 'MMM d, yyyy') : 'Select'}
+                    </p>
+                </div>
+            </div>
+
+            <div>
+                <DatePicker
+                    value={dateRange}
+                    onChange={handleDateRangeChange}
+                    bookedDates={bookedDates}
+                />
+                {bookedDates.length > 0 && (
+                    <p className="mt-2 text-xs text-neutral-500 flex items-center gap-2">
+                        <span className="inline-block w-3 h-3 rounded-xs bg-neutral-200 border border-neutral-300" />
+                        Crossed-out dates are already reserved.
+                    </p>
+                )}
+            </div>
+
+            <div className="p-3 border border-neutral-300 rounded-xl bg-white">
+                <label htmlFor="reservation-guests" className="mb-1 block font-bold text-[10px] uppercase tracking-wider text-neutral-500">
+                    Guests
+                </label>
                 <select
+                    id="reservation-guests"
                     value={guests}
                     onChange={(e) => {
                         setGuests(parseInt(e.target.value, 10));
                         setError(null);
                     }}
-                    className="w-full -ml-1 text-xm"
+                    className="w-full text-sm font-semibold text-neutral-900 bg-transparent focus:outline-none cursor-pointer"
                 >
                     {guestsRange.map((num) => (
                         <option key={num} value={num}>
@@ -194,33 +297,43 @@ const ReservationSidebar: React.FC<ReservationSidebarProps> = ({ property, userI
             </div>
 
             {error && (
-                <div className="mb-4 p-4 bg-airbnb text-white rounded-xl text-sm font-semibold transition-all duration-300">
+                <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-sm font-medium">
                     {error}
                 </div>
             )}
 
-            <div
+            <CustomButton
+                label={isBooking ? 'Confirming reservation...' : userId ? 'Reserve' : 'Log in to reserve'}
+                disabled={isBooking}
                 onClick={performBooking}
-                className="w-full mb-6 py-6 text-center text-white bg-airbnb hover:bg-airbnb-dark rounded-xl cursor-pointer"
-            >
-                {isBooking ? 'Booking...' : 'Book'}
-            </div>
+                className="py-4 text-base"
+            />
 
-            <div className="mb-4 flex justify-between align-center">
-                <p>${price.toFixed(2)} * {nights} nights</p>
-                <p>${(price * nights).toFixed(2)}</p>
-            </div>
+            <p className="text-xs text-center text-neutral-500">
+                Free cancellation before check-in
+            </p>
 
-            <div className="mb-4 flex justify-between align-center">
-                <p>Djangobnb fee</p>
-                <p>${fee.toFixed(2)}</p>
-            </div>
+            <div className="space-y-2.5 pt-2 text-sm text-neutral-700">
+                <div className="flex justify-between items-center">
+                    <span className="underline decoration-neutral-300 underline-offset-2">
+                        ${price.toFixed(2)} &times; {nights} night{nights === 1 ? '' : 's'}
+                    </span>
+                    <span>${subtotal.toFixed(2)}</span>
+                </div>
 
-            <hr />
+                <div className="flex justify-between items-center">
+                    <span className="underline decoration-neutral-300 underline-offset-2">
+                        Airnest service fee (5%)
+                    </span>
+                    <span>${fee.toFixed(2)}</span>
+                </div>
 
-            <div className="mt-4 flex justify-between align-center font-bold">
-                <p>Total</p>
-                <p>${totalPrice.toFixed(2)}</p>
+                <hr className="border-neutral-200 my-2" />
+
+                <div className="flex justify-between items-center text-base font-bold text-neutral-900">
+                    <span>Total</span>
+                    <span>${totalPrice.toFixed(2)}</span>
+                </div>
             </div>
         </aside>
     );

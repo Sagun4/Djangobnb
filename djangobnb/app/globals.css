@@ -2,10 +2,12 @@
 
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #222222;
+  --muted: #717171;
+  --surface: #f7f7f7;
+  --border: #ebebeb;
   --airbnb-pink: #ff385c;
-  --airbnb-pink-hover: #dd3150;
-
+  --airbnb-pink-hover: #e00b41;
 }
 
 @theme inline {
@@ -15,25 +17,80 @@
   --font-mono: var(--font-geist-mono);
   --color-airbnb: var(--airbnb-pink);
   --color-airbnb-hover: var(--airbnb-pink-hover);
+  --color-airbnb-dark: var(--airbnb-pink-hover);
 }
 
-/* @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #080808;
-    --foreground: #faf7f7;
-  }
-} */
+html {
+  scroll-behavior: smooth;
+}
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* react-date-range responsiveness overrides */
+/* Custom Animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.2s ease-out both;
+}
+
+.animate-modal-in {
+  animation: modalSlideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-toast-in {
+  animation: toastSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Hide scrollbars cleanly for horizontal category strip */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* react-date-range responsiveness & Airnest theme overrides */
 .rdrCalendarWrapper {
   width: 100% !important;
   max-width: 100% !important;
+  font-family: inherit !important;
+  border-radius: 1rem !important;
+  overflow: hidden !important;
 }
 
 .rdrDateRangeWrapper {
@@ -44,7 +101,7 @@ body {
 .rdrMonth {
   width: 100% !important;
   max-width: 100% !important;
-  padding: 0 0.5rem 0.5rem 0.5rem !important;
+  padding: 0 0.75rem 0.75rem 0.75rem !important;
 }
 
 .rdrMonths {
@@ -56,5 +113,23 @@ body {
 .rdrMonthAndYearWrapper {
   width: 100% !important;
   max-width: 100% !important;
+  padding-top: 0.5rem !important;
 }
 
+.rdrDayNumber span {
+  font-weight: 500;
+  color: #222222;
+}
+
+.rdrDayDisabled {
+  background-color: #f7f7f7 !important;
+}
+
+.rdrDayDisabled .rdrDayNumber span {
+  color: #c2c2c2 !important;
+  text-decoration: line-through;
+}
+
+.rdrDayToday .rdrDayNumber span:after {
+  background: #ff385c !important;
+}

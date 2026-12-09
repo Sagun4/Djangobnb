@@ -26,14 +26,18 @@ export const clearCachedAccessToken = () => {
     pendingTokenPromise = null;
 };
 
-export const getCachedAccessToken = async (): Promise<string | null> => {
+export const getCachedAccessToken = async (forceRefresh = false): Promise<string | null> => {
     // Never share module-level cache across requests on the server
     if (typeof window === 'undefined') {
         return (await getAccessToken()) ?? null;
     }
 
-    if (cachedClientToken !== undefined && Date.now() < cachedClientTokenExpiry) {
+    if (!forceRefresh && cachedClientToken !== undefined && Date.now() < cachedClientTokenExpiry) {
         return cachedClientToken;
+    }
+
+    if (forceRefresh) {
+        clearCachedAccessToken();
     }
 
     if (!pendingTokenPromise) {
@@ -43,7 +47,7 @@ export const getCachedAccessToken = async (): Promise<string | null> => {
                 cachedClientToken = normalized;
                 cachedClientTokenExpiry = normalized
                     ? decodeTokenExpMs(normalized)
-                    : Date.now() + 60_000;
+                    : Date.now() + 30_000;
                 return normalized;
             })
             .finally(() => {
@@ -55,7 +59,7 @@ export const getCachedAccessToken = async (): Promise<string | null> => {
 };
 
 export const getApiHost = () => {
-    const host = process.env.NEXT_PUBLIC_API_HOST || 'http://127.0.0.1:8000';
+    const host = (process.env.NEXT_PUBLIC_API_HOST || 'http://127.0.0.1:8000').replace(/\/$/, '');
     if (typeof window === 'undefined') {
         return host;
     }
@@ -63,6 +67,14 @@ export const getApiHost = () => {
         return '';
     }
     return host;
+};
+
+export const getWebSocketHost = () => {
+    const host = (process.env.NEXT_PUBLIC_API_HOST || 'http://127.0.0.1:8000').replace(/\/$/, '');
+    if (typeof window !== 'undefined' && window.location.protocol === 'https:' && host.startsWith('http://')) {
+        return `wss://${window.location.host}`;
+    }
+    return host.replace(/^http/, 'ws');
 };
 
 const optimizeCloudinaryUrl = (url: string, width: number) => {
@@ -76,79 +88,102 @@ const optimizeCloudinaryUrl = (url: string, width: number) => {
     return url;
 };
 
-export const formatImageUrl = (url: string | null | undefined, width = 800) => {
+export const formatImageUrl = (url: string | null | undefined, width = 800): string | null => {
     if (!url) return null;
+    if (url.startsWith('blob:') || url.startsWith('data:')) {
+        return url;
+    }
     if (url.startsWith('https://')) {
         return optimizeCloudinaryUrl(url, width);
     }
     if (url.startsWith('http://')) {
-        if (typeof window === 'undefined' || window.location.protocol === 'https:') {
-            return url.replace(/^http:\/\/[^\/]+/, '');
+        // Use Next.js /media/* rewrite consistently across SSR and Client to avoid hydration mismatches & mixed content
+        const mediaMatch = url.match(/^http:\/\/[^/]+(\/media\/.*)$/);
+        if (mediaMatch) {
+            return mediaMatch[1];
         }
         return url;
     }
-    const host = process.env.NEXT_PUBLIC_API_HOST || 'http://127.0.0.1:8000';
-    if (typeof window !== 'undefined' && host.startsWith('http://') && window.location.protocol === 'https:') {
+    if (url.startsWith('/')) {
         return url;
     }
-    return `${host}${url}`;
+    return `/${url}`;
 };
 
 type ApiResponse = Record<string, unknown>;
 
+async function requestWithAuth<T>(
+    method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+    url: string,
+    data?: BodyInit | null,
+    retried = false
+): Promise<T> {
+    const token = await getCachedAccessToken(retried);
+    const headers: Record<string, string> = {
+        Accept: 'application/json',
+    };
+
+    if (typeof data === 'string') {
+        headers['Content-Type'] = 'application/json';
+    } else if (method === 'GET' || method === 'DELETE') {
+        headers['Content-Type'] = 'application/json';
+    }
+
+    if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${getApiHost()}${url}`, {
+        method,
+        body: method === 'GET' ? undefined : (data ?? undefined),
+        headers,
+    });
+
+    if (response.status === 401 && !retried && typeof window !== 'undefined' && token) {
+        clearCachedAccessToken();
+        return requestWithAuth<T>(method, url, data, true);
+    }
+
+    if (response.status === 204) {
+        return { success: true } as T;
+    }
+
+    return response.json().catch(() => {
+        throw new Error(`API returned invalid JSON (HTTP ${response.status})`);
+    }) as Promise<T>;
+}
+
 const apiService = {
     get: async function <T = ApiResponse>(url: string): Promise<T> {
-        const token = await getCachedAccessToken();
-        const headers: Record<string, string> = {
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-        };
-        if (token) {
-            headers["Authorization"] = `Bearer ${token}`;
-        }
-
-        const response = await fetch(`${getApiHost()}${url}`, {
-            method: "GET",
-            headers,
-        });
-
-        return response.json().catch(() => {
-            throw new Error('API returned invalid JSON');
-        }) as Promise<T>;
+        return requestWithAuth<T>('GET', url);
     },
 
     post: async function <T = ApiResponse>(url: string, data?: BodyInit | null): Promise<T> {
-        const token = await getCachedAccessToken();
-        const headers: Record<string, string> = {};
-        if (token) {
-            headers["Authorization"] = `Bearer ${token}`;
-        }
+        return requestWithAuth<T>('POST', url, data);
+    },
 
-        const response = await fetch(`${getApiHost()}${url}`, {
-            method: "POST",
-            body: data ?? undefined,
-            headers,
-        });
+    patch: async function <T = ApiResponse>(url: string, data?: BodyInit | null): Promise<T> {
+        return requestWithAuth<T>('PATCH', url, data);
+    },
 
-        return response.json().catch(() => {
-            throw new Error('API returned invalid JSON');
-        }) as Promise<T>;
+    delete: async function <T = ApiResponse>(url: string): Promise<T> {
+        return requestWithAuth<T>('DELETE', url);
     },
 
     postWithoutToken: async function <T = ApiResponse>(url: string, data: BodyInit): Promise<T> {
         const response = await fetch(`${getApiHost()}${url}`, {
-            method: "POST",
+            method: 'POST',
             body: data,
             headers: {
-                "Accept": "application/json",
-                "Content-Type": "application/json",
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
             },
         });
 
         return response.json().catch(() => {
-            throw new Error('API returned invalid JSON');
+            throw new Error(`API returned invalid JSON (HTTP ${response.status})`);
         }) as Promise<T>;
-    }
+    },
 };
 
 export default apiService;
