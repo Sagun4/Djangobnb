@@ -26,7 +26,7 @@ jobs:
       JWT_SIGNING_KEY: "ci-insecure-jwt-hs512-signing-key-with-at-least-64-bytes-for-tests"
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -58,7 +58,7 @@ jobs:
       NEXT_PUBLIC_API_HOST: "http://127.0.0.1:8000"
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node.js 20
         uses: actions/setup-node@v4
