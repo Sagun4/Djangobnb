@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Live Demo (Airnest)
+    url: https://djangobnb-airnest.vercel.app/
+    about: Try the deployed Airnest web application

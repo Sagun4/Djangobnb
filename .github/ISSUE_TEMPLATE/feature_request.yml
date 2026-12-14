@@ -1,0 +1,40 @@
+name: Feature Request
+description: Suggest a new feature or improvement for Airnest (DjangoBnB)
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Frontend (Next.js)
+        - Backend (Django / DRF)
+        - Real-Time Chat & WebSockets
+        - Authentication / User Profiles
+        - Host / Admin Dashboard
+        - Deployment / DX
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Problem or Motivation
+      description: What problem does this feature solve, or why would it be useful?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision this working.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context
+      description: Add mockups, references, or implementation notes if helpful.

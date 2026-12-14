@@ -5,6 +5,9 @@
 **A full-stack vacation rental marketplace built with Next.js 16, Django 6, Django Channels, Neon PostgreSQL, and Cloudinary.**
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-djangobnb--airnest.vercel.app-FF385C?style=for-the-badge&logo=vercel&logoColor=white)](https://djangobnb-airnest.vercel.app/)
+[![CI](https://img.shields.io/github/actions/workflow/status/Sagun4/Djangobnb/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/Sagun4/Djangobnb/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-F7DF1E?style=for-the-badge)](./LICENSE)
+
 [![Next.js](https://img.shields.io/badge/Next.js-16.2-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -43,6 +46,9 @@ It follows a decoupled full-stack architecture: a **Next.js 16 (App Router)** fr
 - [Environment Variables](#environment-variables)
 - [Testing and Verification](#testing-and-verification)
 - [Production Deployment](#production-deployment)
+- [Contributing](#contributing)
+- [Security](#security)
+- [License](#license)
 
 ---
 
@@ -189,6 +195,14 @@ Authenticate WebSocket connections by passing the JWT access token in the query 
 ## Repository Structure
 
 ```text
+├── .github/
+│   ├── workflows/ci.yml                   # GitHub Actions CI (Django tests + Next.js typecheck/lint/build)
+│   ├── ISSUE_TEMPLATE/                    # Bug report & feature request forms
+│   ├── PULL_REQUEST_TEMPLATE.md           # PR verification checklist
+│   └── dependabot.yml                     # Automated pip, npm & GitHub Actions dependency updates
+├── LICENSE                                # MIT License
+├── CONTRIBUTING.md                        # Contribution & verification guidelines
+├── SECURITY.md                            # Security policy & self-hosting checklist
 ├── render.yaml                            # Render Blueprint (Python 3.12 Web Service + Daphne)
 ├── backend/
 │   ├── docker-compose.yml                 # Optional local Docker setup (Django + PostgreSQL 18)
@@ -377,3 +391,17 @@ Create a free account on [Cloudinary](https://cloudinary.com) and copy your `Clo
 ### Trailing Slash Routing
 
 `djangobnb/next.config.ts` enables `trailingSlash: true`. Keep client links and Django API endpoints terminated with a trailing slash (e.g., `/api/properties/`, `/inbox/`) to avoid extra redirect hops.
+
+---
+
+## Contributing
+
+Contributions, bug reports, and feature requests are welcome! Please read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request, or submit an issue using the [GitHub issue templates](https://github.com/Sagun4/Djangobnb/issues/new/choose).
+
+## Security
+
+To report a security vulnerability privately, please follow the instructions in [SECURITY.md](./SECURITY.md).
+
+## License
+
+This project is licensed under the **MIT License** — see the [LICENSE](./LICENSE) file for details.
